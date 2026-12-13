@@ -1,0 +1,6 @@
+.env
+__pycache__/
+*.pyc
+ledger.md
+data/
+.venv/

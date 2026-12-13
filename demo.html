@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LedgerTalk — hire a bookkeeping agent</title>
+<style>
+  body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;background:#0f172a;color:#e2e8f0}
+  main{max-width:720px;margin:0 auto;padding:32px 20px 64px}
+  h1{font-size:2.2rem;margin:0 0 8px}
+  .sub{color:#94a3b8;line-height:1.6}
+  .card{background:#1e293b;border:1px solid #334155;border-radius:16px;padding:20px;margin-top:24px}
+  #chat{min-height:220px;display:flex;flex-direction:column;gap:10px}
+  .msg{padding:10px 14px;border-radius:14px;max-width:85%;white-space:pre-line;line-height:1.5}
+  .me{align-self:flex-end;background:#2563eb;color:#fff}
+  .bot{align-self:flex-start;background:#0f172a;border:1px solid #334155}
+  form{display:flex;gap:8px;margin-top:16px}
+  input{flex:1;padding:12px;border-radius:10px;border:1px solid #334155;background:#0f172a;color:#e2e8f0;font-size:1rem}
+  button{padding:12px 18px;border:0;border-radius:10px;background:#22c55e;color:#052e16;font-weight:700;cursor:pointer}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .chip{background:#334155;color:#e2e8f0;border:0;border-radius:999px;padding:8px 12px;cursor:pointer}
+  a{color:#38bdf8}
+  .note{color:#94a3b8;font-size:.9rem;line-height:1.6}
+</style>
+</head>
+<body>
+<main>
+  <h1>LedgerTalk</h1>
+  <p class="sub">Hire a bookkeeping agent that understands plain Chinese.
+  Send <b>买零食12.53晚饭18</b> and it splits, categorises and records both entries,
+  then tells you how much of your monthly budget is left. Built for students
+  living on a monthly allowance. Also live on Fetch.ai Agentverse / ASI:One
+  (<span id="agent-link">profile link coming at deploy</span>).</p>
+
+  <div class="card">
+    <div id="chat"></div>
+    <div class="chips" id="chips"></div>
+    <form id="form">
+      <input id="input" placeholder="试试：午饭25，打车18" autocomplete="off">
+      <button type="submit">Send</button>
+    </form>
+    <p class="note">This page is a no-login demo of the same local parser the
+    Agentverse agent runs. Your entries stay in this browser tab only.</p>
+  </div>
+
+  <div class="card">
+    <h2>What it handles</h2>
+    <p class="sub">Multi-entry split · refunds as offsets · AA split (only your
+    share) · automatic categories · “还剩多少” balance + daily allowance.
+    No LLM key, no per-message cost — parsing runs locally and deterministically.</p>
+  </div>
+</main>
+<script>
+const KEYWORDS={"餐饮":["早饭","午饭","晚饭","零食","奶茶","咖啡","外卖"],"交通":["打车","滴滴","地铁","公交"],"通讯":["话费","流量"],"订阅":["订阅","会员","模型"],"学习":["买书","课程"],"生活":["理发","日用品"]};
+let entries=[];
+const chat=document.getElementById('chat');
+function add(text,who){const d=document.createElement('div');d.className='msg '+who;d.textContent=text;chat.appendChild(d);chat.scrollTop=chat.scrollHeight;}
+function summary(){
+  const inc=entries.filter(e=>e.type==='收入').reduce((s,e)=>s+e.amount,0);
+  if(!inc)return null;
+  const spent=entries.filter(e=>e.type==='支出').reduce((s,e)=>s+e.amount,0);
+  const refunds=entries.filter(e=>e.type==='退款').reduce((s,e)=>s+e.amount,0);
+  return {spent,refunds,balance:inc-spent+refunds};
+}
+function handle(text){
+  text=text.trim(); if(!text)return;
+  add(text,'me');
+  if(/还剩多少|余额|花了多少/.test(text)){
+    const s=summary();
+    add(s?`本期已花 ¥${s.spent.toFixed(2)}，退款 ¥${s.refunds.toFixed(2)}，剩余 ¥${s.balance.toFixed(2)}。`
+         :'还没有生活费收入记录，先记一笔，比如「生活费3000到了」。','bot');
+    return;
+  }
+  let recorded=[];
+  const aa=text.match(/我付了\s*(\d+(?:\.\d{1,2})?)/);
+  const refund=text.match(/退款\D{0,6}?(\d+(?:\.\d{1,2})?)/);
+  const income=text.match(/(?:生活费|收入)\D{0,8}?(\d+(?:\.\d{1,2})?)/);
+  if(/AA/i.test(text)&&aa)recorded=[{type:'支出',amount:+aa[1],category:'餐饮',note:text}];
+  else if(refund)recorded=[{type:'退款',amount:+refund[1],category:'餐饮',note:text}];
+  else if(income)recorded=[{type:'收入',amount:+income[1],category:'生活费',note:text}];
+  else{
+    for(const [cat,words] of Object.entries(KEYWORDS))
+      for(const w of words){
+        const re=new RegExp(w+'[^\\d，,。；;]{0,12}?(\\d+(?:\\.\\d{1,2})?)','g');
+        let m; while((m=re.exec(text)))recorded.push({type:'支出',amount:+m[1],category:cat,note:text});
+      }
+  }
+  if(!recorded.length){add('没识别到金额，未记账。试试「晚饭18」。','bot');return;}
+  entries=entries.concat(recorded);
+  const s=summary();
+  add(recorded.map(e=>`已记录：${e.type} ¥${e.amount} ${e.category}｜${e.note}`).join('\n')
+      +(s?`\n剩余 ¥${s.balance.toFixed(2)}。`:''),'bot');
+}
+const demos=['生活费3000到了','买零食12.53晚饭18','退款20，昨天买的零食退了','和室友AA晚饭60，我付了30','还剩多少'];
+const chips=document.getElementById('chips');
+demos.forEach(d=>{const b=document.createElement('button');b.className='chip';b.textContent=d;b.onclick=()=>handle(d);chips.appendChild(b);});
+document.getElementById('form').onsubmit=e=>{e.preventDefault();const i=document.getElementById('input');handle(i.value);i.value='';};
+add("Hi, I'm LedgerTalk. Tap a demo chip below, or type your own expense.",'bot');
+</script>
+</body>
+</html>
