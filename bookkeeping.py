@@ -176,9 +176,14 @@ def fallback_parse(text, today=None):
                 raw,
             )
         if refund_match:
+            # “昨天买的…退了”里昨天是购买日，退款是今天到账；
+            # 若按购买日记账，退款会落到本期生活费开始之前而不抵扣。
+            refund_date = today if re.search(
+                r"(昨天|前天|上周|上个月).{0,6}(买|购|下单|消费)", raw
+            ) else entry_date
             return [
                 make_entry(
-                    entry_date,
+                    refund_date,
                     "退款",
                     refund_match.group(1),
                     classify(raw),

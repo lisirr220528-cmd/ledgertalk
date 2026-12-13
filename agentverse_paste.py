@@ -71,7 +71,11 @@ def parse(text, today):
         m = (re.search(r"(?:退款|退回|退了)\D{0,6}?(\d+(?:\.\d{1,2})?)", raw)
              or re.search(r"(\d+(?:\.\d{1,2})?)\s*(?:元|块)?[^，,。；;]{0,8}(?:退了|退款|退回)", raw))
         if m:
-            return [make(date, "退款", m.group(1), classify(raw), raw)]
+            # “昨天买的…退了”：昨天是购买日，退款今天到账，
+            # 否则退款落在本期开始前、余额不抵扣。
+            rdate = today if re.search(
+                r"(昨天|前天|上周|上个月).{0,6}(买|购|下单|消费)", raw) else date
+            return [make(rdate, "退款", m.group(1), classify(raw), raw)]
     inc = (re.search(r"(?:生活费|收入|工资|奖金|到账|入账)\D{0,8}?(\d+(?:\.\d{1,2})?)", raw)
            or re.search(r"(\d+(?:\.\d{1,2})?)\s*(?:元|块)?\D{0,5}?(?:到账|入账)", raw))
     if inc and any(w in raw for w in ("收入", "生活费", "工资", "奖金", "到账", "入账")):
