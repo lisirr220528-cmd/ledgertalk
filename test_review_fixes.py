@@ -1372,7 +1372,7 @@ class Round9Tests(unittest.TestCase):
         self.assertTrue(r["ok"], r)
         stored = t.store.load_entries("alice")
         self.assertEqual([(e["type"], e["amount"], e["category"], e["note"]) for e in stored],
-                         [("支出", "20", "生活", "食堂午饭")])
+                         [("支出", "20", "餐饮", "食堂午饭")])
         t.store.close()
 
     def test_llm_cannot_change_amount_or_type(self):
@@ -1396,7 +1396,7 @@ class Round9Tests(unittest.TestCase):
         ])
         merged = b.merge_llm_with_rules(llm, rules)
         self.assertEqual([(e["amount"], e["note"], e["date"]) for e in merged],
-                         [("20", "午饭", "2026-12-29"), ("15", "打车", "2026-12-28")])
+                         [("20", "午饭", "2026-12-29"), ("15", "打车", "2026-12-29")])
 
     def test_duplicate_amounts_prefer_same_type(self):
         rules = b.fallback_parse("午饭20，退款20", TODAY)
@@ -1439,6 +1439,139 @@ class Round9Tests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"LLM_API_KEY": "test"}), \
                 mock.patch.object(av, "llm_parse", return_value=llm):
             self.assertEqual(av.parse_transactions("午饭20", TODAY), merged)
+
+
+
+class Round10LLMMergeHardeningTests(unittest.TestCase):
+    """Round 10: lock rule date/category and fix same-amount alignment/preemption."""
+
+    def llm(self, items):
+        data = []
+        for item in items:
+            base = {"date": "2026-12-29", "type": "支出", "amount": 20,
+                    "category": "餐饮", "note": "LLM"}
+            base.update(item)
+            data.append(base)
+        return b.normalize_llm_entries(data, TODAY)
+
+    def test_llm_cannot_alter_rule_date_or_specific_category(self):
+        rules = b.fallback_parse("昨天晚饭18", TODAY)
+        self.assertEqual([(e["date"], e["category"]) for e in rules], [("2026-12-28", "餐饮")])
+        llm = self.llm([
+            {"amount": 18, "date": "2026-12-29", "category": "生活", "note": "食堂晚饭"},
+        ])
+        merged = b.merge_llm_with_rules(llm, rules)
+        self.assertEqual(merged[0]["date"], "2026-12-28")
+        self.assertEqual(merged[0]["category"], "餐饮")
+        self.assertEqual(merged[0]["note"], "食堂晚饭")
+
+    def test_llm_can_refine_fallback_other_category_without_changing_date(self):
+        rules = b.fallback_parse("昨天买东西20", TODAY)
+        self.assertEqual([(e["date"], e["category"]) for e in rules], [("2026-12-28", "其他")])
+        llm = self.llm([
+            {"amount": 20, "date": "2026-12-29", "category": "生活", "note": "日用品"},
+        ])
+        merged = b.merge_llm_with_rules(llm, rules)
+        self.assertEqual(merged[0]["date"], "2026-12-28")
+        self.assertEqual(merged[0]["category"], "生活")
+        self.assertEqual(merged[0]["note"], "日用品")
+
+    def test_same_amount_entries_align_even_when_llm_reorders(self):
+        rules = b.fallback_parse("午饭20，打车20", TODAY)
+        llm = self.llm([
+            {"amount": 20, "category": "交通", "note": "校门口打车"},
+            {"amount": 20, "category": "餐饮", "note": "食堂午饭"},
+        ])
+        merged = b.merge_llm_with_rules(llm, rules)
+        self.assertEqual([(e["category"], e["note"]) for e in merged], [
+            ("餐饮", "食堂午饭"),
+            ("交通", "校门口打车"),
+        ])
+
+    def test_same_amount_same_category_entries_align_by_note(self):
+        rules = b.fallback_parse("午饭20，晚饭20", TODAY)
+        llm = self.llm([
+            {"amount": 20, "category": "餐饮", "note": "校外晚饭"},
+            {"amount": 20, "category": "餐饮", "note": "食堂午饭"},
+        ])
+        merged = b.merge_llm_with_rules(llm, rules)
+        self.assertEqual([e["note"] for e in merged], ["食堂午饭", "校外晚饭"])
+
+    def test_extra_same_amount_llm_entry_before_real_does_not_preempt(self):
+        rules = b.fallback_parse("午饭20", TODAY)
+        llm = self.llm([
+            {"amount": 20, "category": "交通", "note": "打车"},
+            {"amount": 20, "category": "餐饮", "note": "食堂午饭"},
+        ])
+        merged = b.merge_llm_with_rules(llm, rules)
+        self.assertEqual([(e["category"], e["note"]) for e in merged], [("餐饮", "食堂午饭")])
+
+    def test_extra_unanchored_same_amount_llm_entries_do_not_overwrite_rule(self):
+        rules = b.fallback_parse("午饭20", TODAY)
+        llm = self.llm([
+            {"amount": 20, "category": "餐饮", "note": "奶茶"},
+            {"amount": 20, "category": "餐饮", "note": "咖啡"},
+        ])
+        merged = b.merge_llm_with_rules(llm, rules)
+        self.assertEqual(merged, rules)
+
+    def test_extra_same_amount_between_real_entries_preserves_both(self):
+        rules = b.fallback_parse("午饭20，打车20", TODAY)
+        llm = self.llm([
+            {"amount": 20, "category": "餐饮", "note": "食堂午饭"},
+            {"amount": 20, "category": "生活", "note": "凭空多出"},
+            {"amount": 20, "category": "交通", "note": "地铁打车"},
+        ])
+        merged = b.merge_llm_with_rules(llm, rules)
+        self.assertEqual([(e["category"], e["note"]) for e in merged], [
+            ("餐饮", "食堂午饭"),
+            ("交通", "地铁打车"),
+        ])
+
+    def test_large_same_amount_bucket_fallback_matcher(self):
+        items = ["汉堡", "披萨", "拉面", "寿司", "饺子", "包子", "炒饭"]
+        rules = [b.make_entry(TODAY, "支出", 10, "餐饮", item) for item in items]
+        llm = self.llm([{"amount": 10, "category": "餐饮", "note": f"食堂{item}"} for item in reversed(items)])
+        merged = b.merge_llm_with_rules(llm, rules)
+        self.assertEqual([e["note"] for e in merged], [f"食堂{item}" for item in items])
+
+    def test_hosted_merge_matches_local_hardening(self):
+        try:
+            import uagents  # noqa: F401
+        except ImportError:
+            self.skipTest("uagents not installed")
+        import agentverse_paste as av
+
+        rules = av.fallback_parse("昨天午饭20，打车20", TODAY)
+        llm = self.llm([
+            {"amount": 20, "date": "2026-12-29", "category": "生活", "note": "凭空多出"},
+            {"amount": 20, "date": "2026-12-29", "category": "交通", "note": "校门口打车"},
+            {"amount": 20, "date": "2026-12-29", "category": "生活", "note": "食堂午饭"},
+        ])
+        merged = av.merge_llm_with_rules(llm, rules)
+        self.assertEqual([(e["date"], e["category"], e["note"]) for e in merged], [
+            ("2026-12-28", "餐饮", "食堂午饭"),
+            ("2026-12-28", "交通", "校门口打车"),
+        ])
+        # Unanchored extra same-amount entries do not overwrite rule entry
+        single_rule = av.fallback_parse("午饭20", TODAY)
+        unanchored = self.llm([
+            {"amount": 20, "category": "餐饮", "note": "奶茶"},
+            {"amount": 20, "category": "餐饮", "note": "咖啡"},
+        ])
+        self.assertEqual(av.merge_llm_with_rules(unanchored, single_rule), single_rule)
+        # Fallback "其他" category can be refined without changing date
+        other_rule = av.fallback_parse("昨天买东西20", TODAY)
+        other_llm = self.llm([{"amount": 20, "date": "2026-12-29", "category": "生活", "note": "日用品"}])
+        other_merged = av.merge_llm_with_rules(other_llm, other_rule)
+        self.assertEqual((other_merged[0]["date"], other_merged[0]["category"], other_merged[0]["note"]),
+                         ("2026-12-28", "生活", "日用品"))
+        # Large bucket fallback matcher in hosted module
+        items = ["汉堡", "披萨", "拉面", "寿司", "饺子", "包子", "炒饭"]
+        big_rules = [av.make_entry(TODAY, "支出", 10, "餐饮", item) for item in items]
+        big_llm = self.llm([{"amount": 10, "category": "餐饮", "note": f"食堂{item}"} for item in reversed(items)])
+        self.assertEqual([e["note"] for e in av.merge_llm_with_rules(big_llm, big_rules)],
+                         [f"食堂{item}" for item in items])
 
 
 if __name__ == "__main__":

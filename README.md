@@ -72,7 +72,7 @@ To try LedgerTalk without installing anything, chat with the [agent on ASI:One](
 - **Balance and daily allowance.** Ask `还剩多少` to see spending, refunds, remaining balance, days left, and the daily allowance. The balance is the carried-over amount plus this period's income, minus this period's expenses, plus this period's refunds. The daily allowance is the remaining balance divided by the number of days until the next period. If no allowance has been recorded, the reply shows spending and refunds for the current calendar month instead.
 - **Separate ledgers per user.** Both chat agents keep one ledger per sender address and communicate using the Agent Chat Protocol.
 - **Command line and Python API.** Save a Markdown ledger from the terminal, or embed the tool layer in another application.
-- **Optional LLM parsing.** Use Nebius Token Factory or another OpenAI-compatible API, with a fallback to local rules if the LLM call fails. If the local rules recognize no entries, the LLM result is discarded and nothing is recorded. The local rules always determine the number, order, types, and amounts of entries. An LLM entry is matched to a rule entry by amount and can only supply that entry's category, note, or date; extra or unmatched LLM entries are discarded.
+- **Optional LLM parsing.** Use Nebius Token Factory or another OpenAI-compatible API, with a fallback to local rules if the LLM call fails. If the local rules recognize no entries, the LLM result is discarded and nothing is recorded. The local rules always determine the number, order, dates, types, amounts, and any specific (non-`其他`) categories of entries. LLM entries are matched one-to-one to same-amount rule entries using type, note text overlap, category agreement, and positional order (requiring positive alignment when extra same-amount LLM entries exist so an extra entry cannot preempt a real one). A matched LLM entry can only refine `note` and fill `category` when the rules fell back to `其他`; rule-parsed dates and specific categories are never overwritten, and extra or unmatched LLM entries are discarded.
 
 ## Architecture
 
@@ -337,13 +337,21 @@ Agentverse provides environment variables and credentials for hosted agents unde
 ## Tests
 
 ```bash
-python run_tests.py          # 20 local parser cases
-python test_agent_tools.py   # tool layer smoke tests
-python test_review_fixes.py  # regression tests for the review fixes
-python agent_tools.py        # print the full demo conversation as JSON
+python run_tests.py                  # 20 local parser cases
+python test_agent_tools.py           # tool layer smoke tests
+python -m unittest test_review_fixes # 150 regression tests for review fixes and LLM merge hardening
+python -m unittest test_coverage     # 51 offline tests for storage, concurrency, LLM errors, and CLI
+python -m unittest test_chat_agents  # 45 offline tests for local and hosted uAgents chat handlers
+python agent_tools.py                # print the full demo conversation as JSON
 ```
 
-These tests run offline and do not need API keys.
+All 246 unit tests (plus 20 parser cases in `run_tests.py` and the `test_agent_tools.py` smoke checks) run offline and do not need API keys. (`test_chat_agents.py` and the hosted-agent cases in `test_review_fixes.py` require `uagents` from `requirements.txt` and are skipped otherwise.)
+
+With `coverage.py` (`branch = True`) across the six production modules (`agent.py`, `agent_tools.py`, `agentverse_paste.py`, `bookkeeping.py`, `ledger_store.py`, `nebius_llm.py`):
+
+- **Combined (statement + branch) coverage:** 97.8% (3532/3613)
+- **Statement coverage:** 98.8% (2456/2485)
+- **Pure branch coverage:** 95.4% (1076/1128)
 
 ## Project structure
 
@@ -356,9 +364,11 @@ ledgertalk/
 ├── ledger_store.py       # SQLite storage for the local agent
 ├── nebius_llm.py         # Optional Nebius Token Factory parser
 ├── demo.html             # Simplified standalone browser demo
-├── run_tests.py          # Local parser tests
+├── run_tests.py          # Local parser tests (20 cases)
 ├── test_agent_tools.py   # Tool layer smoke tests
-├── test_review_fixes.py  # Regression tests for the review fixes
+├── test_chat_agents.py   # Offline tests for local and hosted chat agents (45 tests)
+├── test_coverage.py      # Offline tests for storage, concurrency, LLM errors, and CLI (51 tests)
+├── test_review_fixes.py  # Regression tests for review fixes and LLM merge rules (150 tests)
 ├── requirements.txt      # Pinned uAgents dependency
 ├── .env.example          # Basic configuration reference
 ├── SUBMISSION.md         # Merry Shipmas 2026 submission notes
