@@ -1348,5 +1348,98 @@ class Round8Tests(unittest.TestCase):
         self.assertEqual(entries[0]["amount"], "1.5")
 
 
+
+class Round9Tests(unittest.TestCase):
+    def llm(self, items):
+        data = []
+        for item in items:
+            base = {"date": "2026-12-29", "type": "支出", "amount": 20,
+                    "category": "餐饮", "note": "LLM"}
+            base.update(item)
+            data.append(base)
+        return b.normalize_llm_entries(data, TODAY)
+
+    def test_extra_llm_entries_are_not_recorded(self):
+        llm = self.llm([
+            {"amount": 99, "note": "invented"},
+            {"amount": 20, "category": "生活", "note": "食堂午饭"},
+            {"amount": 20, "note": "duplicate"},
+        ])
+        t = LedgerTalkTools(store=LedgerStore(":memory:"), owner="alice")
+        with mock.patch.object(agent_tools_module, "_llm_enabled", return_value=True), \
+                mock.patch.object(agent_tools_module, "_llm_parse", return_value=llm):
+            r = t.handle_message("午饭20", TODAY)
+        self.assertTrue(r["ok"], r)
+        stored = t.store.load_entries("alice")
+        self.assertEqual([(e["type"], e["amount"], e["category"], e["note"]) for e in stored],
+                         [("支出", "20", "生活", "食堂午饭")])
+        t.store.close()
+
+    def test_llm_cannot_change_amount_or_type(self):
+        rules = b.fallback_parse("午饭20，打车15", TODAY)
+        llm = self.llm([
+            {"amount": 15, "type": "收入", "category": "交通", "note": "地铁"},
+            {"amount": 21, "category": "其他", "note": "changed amount"},
+        ])
+        merged = b.merge_llm_with_rules(llm, rules)
+        self.assertEqual([(e["type"], e["amount"]) for e in merged],
+                         [("支出", "20"), ("支出", "15")])
+        self.assertEqual(merged[0], rules[0])
+        self.assertEqual(merged[1]["note"], "地铁")
+
+    def test_matching_by_amount_preserves_rule_order(self):
+        rules = b.fallback_parse("午饭20，打车15", TODAY)
+        llm = self.llm([
+            {"amount": 15, "category": "交通", "note": "打车", "date": "2026-12-28"},
+            {"amount": 50},
+            {"amount": "20.00", "category": "餐饮", "note": "午饭"},
+        ])
+        merged = b.merge_llm_with_rules(llm, rules)
+        self.assertEqual([(e["amount"], e["note"], e["date"]) for e in merged],
+                         [("20", "午饭", "2026-12-29"), ("15", "打车", "2026-12-28")])
+
+    def test_duplicate_amounts_prefer_same_type(self):
+        rules = b.fallback_parse("午饭20，退款20", TODAY)
+        self.assertEqual([e["type"] for e in rules], ["支出", "退款"])
+        llm = self.llm([
+            {"type": "退款", "amount": 20, "note": "退款说明"},
+            {"type": "支出", "amount": 20, "note": "午饭说明"},
+        ])
+        merged = b.merge_llm_with_rules(llm, rules)
+        self.assertEqual([e["note"] for e in merged], ["午饭说明", "退款说明"])
+
+    def test_cli_and_helpers_discard_extra_entries(self):
+        import contextlib
+        import io
+        import nebius_llm
+
+        llm = self.llm([{"amount": 20, "note": "午饭"}, {"amount": 88}])
+        with mock.patch.dict(os.environ, {"LLM_API_KEY": "test", "NEBIUS_API_KEY": "test"}), \
+                mock.patch.object(b, "llm_parse", return_value=llm), \
+                mock.patch.object(nebius_llm, "nebius_parse", return_value=llm):
+            self.assertEqual([e["amount"] for e in b.parse_transactions("午饭20", TODAY)], ["20"])
+            self.assertEqual([e["amount"] for e in nebius_llm.parse_with_fallback("午饭20", TODAY)], ["20"])
+            with tempfile.TemporaryDirectory() as td:
+                ledger = Path(td) / "ledger.md"
+                with contextlib.redirect_stdout(io.StringIO()):
+                    b.process_input("午饭20", ledger, TODAY)
+                rows = b.read_entries(ledger)
+                self.assertEqual([e["amount"] for e in rows], [Decimal("20")])
+
+    def test_hosted_discards_extra_llm_entries(self):
+        try:
+            import uagents  # noqa: F401
+        except ImportError:
+            self.skipTest("uagents not installed")
+        import agentverse_paste as av
+
+        llm = self.llm([{"amount": 20, "note": "午饭"}, {"amount": 88}])
+        merged = av.merge_llm_with_rules(llm, av.fallback_parse("午饭20", TODAY))
+        self.assertEqual([(e["amount"], e["note"]) for e in merged], [("20", "午饭")])
+        with mock.patch.dict(os.environ, {"LLM_API_KEY": "test"}), \
+                mock.patch.object(av, "llm_parse", return_value=llm):
+            self.assertEqual(av.parse_transactions("午饭20", TODAY), merged)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

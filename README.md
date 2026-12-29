@@ -72,7 +72,7 @@ To try LedgerTalk without installing anything, chat with the [agent on ASI:One](
 - **Balance and daily allowance.** Ask `还剩多少` to see spending, refunds, remaining balance, days left, and the daily allowance. The balance is the carried-over amount plus this period's income, minus this period's expenses, plus this period's refunds. The daily allowance is the remaining balance divided by the number of days until the next period. If no allowance has been recorded, the reply shows spending and refunds for the current calendar month instead.
 - **Separate ledgers per user.** Both chat agents keep one ledger per sender address and communicate using the Agent Chat Protocol.
 - **Command line and Python API.** Save a Markdown ledger from the terminal, or embed the tool layer in another application.
-- **Optional LLM parsing.** Use Nebius Token Factory or another OpenAI-compatible API, with a fallback to local rules if the LLM call fails. If the local rules recognize no entries, the LLM result is discarded and nothing is recorded.
+- **Optional LLM parsing.** Use Nebius Token Factory or another OpenAI-compatible API, with a fallback to local rules if the LLM call fails. If the local rules recognize no entries, the LLM result is discarded and nothing is recorded. The local rules always determine the number, order, types, and amounts of entries. An LLM entry is matched to a rule entry by amount and can only supply that entry's category, note, or date; extra or unmatched LLM entries are discarded.
 
 ## Architecture
 
@@ -249,7 +249,7 @@ print(tools.handle_message("买零食12.53晚饭18", today="2026-12-12")["reply"
 print(tools.get_summary(today="2026-12-12")["summary"])
 ```
 
-`record_message(text, today=None)` parses and stores entries and returns them with a summary. `handle_message()` decides between a balance query and a new record. `tool_specs()` returns JSON schemas that other agent frameworks can use to register these functions. `LedgerTalkTools()` keeps entries in memory; `LedgerTalkTools(ledger_path="ledger.md")` persists to a Markdown file; `LedgerTalkTools(store=LedgerStore(path), owner=sender)` persists to SQLite. By default the tool layer uses the local parser. With `LEDGERTALK_USE_LLM=1` and a key, it also asks the LLM, but only when the local parser found at least one entry. If the local parser found none, nothing is recorded and the user is asked to resend the message with an amount. An empty LLM result never replaces entries the local parser found, and fields the LLM leaves empty are filled from the local parse.
+`record_message(text, today=None)` parses and stores entries and returns them with a summary. `handle_message()` decides between a balance query and a new record. `tool_specs()` returns JSON schemas that other agent frameworks can use to register these functions. `LedgerTalkTools()` keeps entries in memory; `LedgerTalkTools(ledger_path="ledger.md")` persists to a Markdown file; `LedgerTalkTools(store=LedgerStore(path), owner=sender)` persists to SQLite. By default the tool layer uses the local parser. With `LEDGERTALK_USE_LLM=1` and a key, it also asks the LLM, but only when the local parser found at least one entry. If the local parser found none, nothing is recorded and the user is asked to resend the message with an amount. An empty LLM result, or one with fewer entries than the local parser found, keeps all local results. Otherwise each local entry keeps its type and amount, and an LLM entry with the same amount may update its category, note, or date. Empty LLM fields leave the local values unchanged.
 
 ### Optional Nebius Token Factory parsing
 
@@ -428,6 +428,7 @@ Items marked **Done** are implemented in this version, including changes after c
 - [x] **Done:** Replace the retired default Nebius model with `Qwen/Qwen3-30B-A3B-Instruct-2507` (override with `NEBIUS_MODEL`).
 - [x] **Done:** Strictly validate LLM output and add timeouts, retry limits, and token limits. LLM parsing in the tool layer is opt-in with `LEDGERTALK_USE_LLM=1`, and empty LLM output never overwrites local parse results.
 - [x] **Done:** Discard LLM results when the local rules recognize no entries, so LLM-only entries are never recorded.
+- [x] **Done:** Discard extra or unmatched LLM entries and keep the types and amounts found by the local rules.
 - [ ] **Planned:** Return summary amounts as decimal strings or integer cents instead of floats.
 - [ ] **Planned:** Unify the local, hosted, and browser parsers, and fix duplicate entries in the browser demo.
 - [ ] **Planned:** Add a dependency lock file and an optional pinned dependency list for LLM parsing.

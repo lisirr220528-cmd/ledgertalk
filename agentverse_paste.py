@@ -1199,21 +1199,19 @@ def strip_llm_marks(entries):
 
 
 def merge_llm_with_rules(llm_entries, rule_entries):
-    """Combine validated LLM entries with the rule-based parse.
+    """Let the LLM enrich rule-based entries without adding or changing entries.
 
-    - If the rules found no entries, discard the LLM result entirely.
-    - No LLM result, or an empty one, never replaces rule results.
-    - An LLM result with fewer entries than the rules would drop amounts,
-      so the rule results are kept.
-    - Fields the LLM left empty/null are filled from the matching rule
-      entry (same amount, otherwise same position when counts agree).
+    - The rules decide which entries exist, including their order, type and amount.
+    - No LLM result, or fewer LLM entries than rule entries, keeps the rules.
+    - LLM entries are matched one-to-one to rule entries by amount. Only
+      non-empty date, category and note fields are copied.
+    - Unmatched LLM entries, including extra ones, are discarded.
     """
-    rule_entries = list(rule_entries or [])
+    rule_entries = [dict(e) for e in (rule_entries or [])]
     if not rule_entries:
         return []
-    if not llm_entries:
-        return strip_llm_marks(rule_entries)
-    if rule_entries and len(llm_entries) < len(rule_entries):
+    llm_entries = list(llm_entries or [])
+    if not llm_entries or len(llm_entries) < len(rule_entries):
         return strip_llm_marks(rule_entries)
 
     def amount_key(entry):
@@ -1222,28 +1220,33 @@ def merge_llm_with_rules(llm_entries, rule_entries):
         except (InvalidOperation, ValueError):
             return None
 
+    matches = {}
     used = set()
+    # Prefer entries with the same type when several entries share an amount.
+    for same_type in (True, False):
+        for i, rule in enumerate(rule_entries):
+            if i in matches:
+                continue
+            key = amount_key(rule)
+            for j, llm in enumerate(llm_entries):
+                if j in used or key is None or amount_key(llm) != key:
+                    continue
+                if same_type and llm.get("type") != rule.get("type"):
+                    continue
+                matches[i] = j
+                used.add(j)
+                break
+
     merged = []
-    same_count = len(llm_entries) == len(rule_entries)
-    for index, llm in enumerate(llm_entries):
-        llm = dict(llm)
-        missing = llm.pop(LLM_MISSING_KEY, [])
-        if missing and rule_entries:
-            match = None
-            key = amount_key(llm)
-            for j, rule in enumerate(rule_entries):
-                if j not in used and key is not None and amount_key(rule) == key:
-                    match = j
-                    break
-            if match is None and same_count and index not in used:
-                match = index
-            if match is not None:
-                used.add(match)
-                rule = rule_entries[match]
-                for field in missing:
-                    if rule.get(field) not in (None, ""):
-                        llm[field] = rule[field]
-        merged.append(llm)
+    for i, rule in enumerate(rule_entries):
+        entry = strip_llm_marks([rule])[0]
+        if i in matches:
+            llm = llm_entries[matches[i]]
+            missing = set(llm.get(LLM_MISSING_KEY) or [])
+            for field in ("date", "category", "note"):
+                if field not in missing and not _llm_blank(llm.get(field)):
+                    entry[field] = llm[field]
+        merged.append(entry)
     return merged
 
 
@@ -1316,11 +1319,12 @@ def llm_parse(text, today):
 
 def parse_transactions(text, today):
     """规则识别出账目时优先使用 LLM，失败时自动回退到本地规则。"""
-    if not fallback_parse(text, today):
+    rules = fallback_parse(text, today)
+    if not rules:
         return []
     if os.getenv("LLM_API_KEY", "").strip():
         try:
-            return llm_parse(text, today)
+            return merge_llm_with_rules(llm_parse(text, today), rules)
         except Exception as exc:
             print(f"LLM 解析失败，已启用本地规则：{type(exc).__name__}", file=sys.stderr)
 
