@@ -43,8 +43,8 @@ TEST_CASES = [
     ]},
     {"input": "今天没花钱", "expected": []},
     {"input": "剪头发35", "expected": [{"type": "支出", "amount": "35", "category": "生活"}]},
-    {"input": "12月10日午饭22", "expected": [
-        {"date": "2026-12-10", "type": "支出", "amount": "22", "category": "餐饮"},
+    {"input": "12月6日午饭22", "expected": [
+        {"date": "2026-12-06", "type": "支出", "amount": "22", "category": "餐饮"},
     ]},
 ]
 
