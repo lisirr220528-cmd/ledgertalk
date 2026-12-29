@@ -1229,8 +1229,13 @@ def merge_llm_with_rules(llm_entries, rule_entries):
       using type, note text overlap, category agreement, and positional order.
       When extra same-amount LLM entries exist, only entries anchored by note
       overlap (or matching non-default category when the rule note has no
-      content tokens) can match, so an extra LLM entry cannot preempt a real
-      rule entry.
+      content tokens) can match. This prevents an unanchored or wrong-type
+      extra same-amount entry from preempting an anchored rule entry.
+      This does not resolve every ambiguity: if LLM entries have the same
+      amount and type and equally generic or equally matching notes, with no
+      distinguishing lexical anchor, matching deterministically falls back to
+      category, date, positional proximity, and input order. An extra entry
+      that ties with the intended one can therefore still supply the note.
     - Matched LLM entries can only refine note and fill category when the rules
       fell back to "其他". Rule-parsed dates and specific categories are never
       overwritten. Unmatched LLM entries, including extra ones, are discarded.

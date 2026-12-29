@@ -1535,6 +1535,58 @@ class Round10LLMMergeHardeningTests(unittest.TestCase):
         merged = b.merge_llm_with_rules(llm, rules)
         self.assertEqual([e["note"] for e in merged], [f"食堂{item}" for item in items])
 
+    def test_same_amount_same_type_generic_ties_preserve_deterministic_order(self):
+        import copy
+        try:
+            import uagents  # noqa: F401
+        except ImportError:
+            self.skipTest("uagents not installed")
+        import agentverse_paste as av
+
+        cases = [
+            # Equal counts: generic notes without any lexical anchor.
+            (["消费", "消费"], ["百货", "购物"], ["百货", "购物"]),
+            (["消费", "消费"], ["购物", "百货"], ["购物", "百货"]),
+            # Equal counts and equal note overlap preserve positional order.
+            (["消费", "消费", "消费"], ["消费甲", "消费乙", "消费丙"],
+             ["消费甲", "消费乙", "消费丙"]),
+            # Extra entries that tie are not semantically disambiguated;
+            # the first entries in input order win and the extra is discarded.
+            (["消费", "消费"], ["消费甲", "消费乙", "消费丙"], ["消费甲", "消费乙"]),
+            (["消费"], ["消费乙", "消费甲"], ["消费乙"]),
+            # The large-bucket greedy fallback uses the same deterministic tie-break.
+            (["消费"] * 7, [f"消费{c}" for c in "甲乙丙丁戊己庚"],
+             [f"消费{c}" for c in "甲乙丙丁戊己庚"]),
+            (["消费"] * 7, [f"消费{c}" for c in "甲乙丙丁戊己庚辛"],
+             [f"消费{c}" for c in "甲乙丙丁戊己庚"]),
+        ]
+        for rule_notes, llm_notes, expected_notes in cases:
+            with self.subTest(rules=len(rule_notes), llm=llm_notes):
+                outputs = []
+                for module in (b, av):
+                    rules = [module.make_entry("2026-12-28", "支出", 20, "餐饮", note)
+                             for note in rule_notes]
+                    llm = module.normalize_llm_entries([
+                        {"date": "2026-12-29", "type": "支出", "amount": 20,
+                         "category": "餐饮", "note": note}
+                        for note in llm_notes
+                    ], TODAY)
+                    original_rules, original_llm = copy.deepcopy(rules), copy.deepcopy(llm)
+                    scores = [{module._note_overlap(rule["note"], entry["note"]) for entry in llm}
+                              for rule in rules]
+                    self.assertTrue(all(len(row) == 1 for row in scores))
+                    merged = module.merge_llm_with_rules(llm, rules)
+                    self.assertEqual(merged, module.merge_llm_with_rules(llm, rules))
+                    self.assertEqual([entry["note"] for entry in merged], expected_notes)
+                    self.assertEqual(
+                        [(e["date"], e["type"], e["amount"], e["category"]) for e in merged],
+                        [("2026-12-28", "支出", "20", "餐饮")] * len(rule_notes),
+                    )
+                    self.assertEqual(rules, original_rules)
+                    self.assertEqual(llm, original_llm)
+                    outputs.append(merged)
+                self.assertEqual(outputs[0], outputs[1])
+
     def test_hosted_merge_matches_local_hardening(self):
         try:
             import uagents  # noqa: F401

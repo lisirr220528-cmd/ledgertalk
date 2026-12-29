@@ -339,13 +339,13 @@ Agentverse provides environment variables and credentials for hosted agents unde
 ```bash
 python run_tests.py                  # 20 local parser cases
 python test_agent_tools.py           # tool layer smoke tests
-python -m unittest test_review_fixes # 150 regression tests for review fixes and LLM merge hardening
+python -m unittest test_review_fixes # 151 regression tests for review fixes and LLM merge hardening
 python -m unittest test_coverage     # 51 offline tests for storage, concurrency, LLM errors, and CLI
 python -m unittest test_chat_agents  # 45 offline tests for local and hosted uAgents chat handlers
 python agent_tools.py                # print the full demo conversation as JSON
 ```
 
-All 246 unit tests (plus 20 parser cases in `run_tests.py` and the `test_agent_tools.py` smoke checks) run offline and do not need API keys. (`test_chat_agents.py` and the hosted-agent cases in `test_review_fixes.py` require `uagents` from `requirements.txt` and are skipped otherwise.)
+All 247 unit tests (plus 20 parser cases in `run_tests.py` and the `test_agent_tools.py` smoke checks) run offline and do not need API keys. (`test_chat_agents.py` and the hosted-agent cases in `test_review_fixes.py` require `uagents` from `requirements.txt` and are skipped otherwise.)
 
 With `coverage.py` (`branch = True`) across the six production modules (`agent.py`, `agent_tools.py`, `agentverse_paste.py`, `bookkeeping.py`, `ledger_store.py`, `nebius_llm.py`):
 
@@ -368,7 +368,7 @@ ledgertalk/
 ├── test_agent_tools.py   # Tool layer smoke tests
 ├── test_chat_agents.py   # Offline tests for local and hosted chat agents (45 tests)
 ├── test_coverage.py      # Offline tests for storage, concurrency, LLM errors, and CLI (51 tests)
-├── test_review_fixes.py  # Regression tests for review fixes and LLM merge rules (150 tests)
+├── test_review_fixes.py  # Regression tests for review fixes and LLM merge rules (151 tests)
 ├── requirements.txt      # Pinned uAgents dependency
 ├── .env.example          # Basic configuration reference
 ├── SUBMISSION.md         # Merry Shipmas 2026 submission notes
