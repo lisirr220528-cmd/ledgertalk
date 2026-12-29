@@ -16,6 +16,7 @@ from bookkeeping import (
     extract_json_array,
     fallback_parse,
     local_today,
+    merge_llm_with_rules,
     normalize_llm_entries,
     parse_date,
 )
@@ -66,7 +67,7 @@ def parse_with_fallback(text, today=None):
         return []
     if os.getenv("NEBIUS_API_KEY", "").strip():
         try:
-            return nebius_parse(text, today)
+            return merge_llm_with_rules(nebius_parse(text, today), local)
         except Exception as exc:
             logger.warning("Nebius parse failed, using local parser: %s", type(exc).__name__)
     return local

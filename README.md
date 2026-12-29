@@ -72,7 +72,7 @@ To try LedgerTalk without installing anything, chat with the [agent on ASI:One](
 - **Balance and daily allowance.** Ask `还剩多少` to see spending, refunds, remaining balance, days left, and the daily allowance. The balance is the carried-over amount plus this period's income, minus this period's expenses, plus this period's refunds. The daily allowance is the remaining balance divided by the number of days until the next period. If no allowance has been recorded, the reply shows spending and refunds for the current calendar month instead.
 - **Separate ledgers per user.** Both chat agents keep one ledger per sender address and communicate using the Agent Chat Protocol.
 - **Command line and Python API.** Save a Markdown ledger from the terminal, or embed the tool layer in another application.
-- **Optional LLM parsing.** Use Nebius Token Factory or another OpenAI-compatible API, with a fallback to local rules if the LLM call fails. If the local rules recognize no entries, the LLM result is discarded and nothing is recorded.
+- **Optional LLM parsing.** Use Nebius Token Factory or another OpenAI-compatible API, with a fallback to local rules if the LLM call fails. If the local rules recognize no entries, the LLM result is discarded and nothing is recorded. The local rules always determine the number, order, dates, types, amounts, and any specific (non-`其他`) categories of entries. LLM entries are matched one-to-one to same-amount rule entries using type, note text overlap, category agreement, and positional order (when extra same-amount LLM entries exist, an extra entry of a different type, or one without a note-overlap anchor, cannot preempt an anchored rule entry; if the rule note has no content tokens, a matching specific category also serves as an anchor). This does not resolve every ambiguity: if two LLM entries have the same amount, the same type, and equally generic or equally matching notes with no distinguishing lexical anchor, matching falls back to category, date, positional proximity, and input order. An extra entry that happens to tie with the intended one can therefore still supply the note. A matched LLM entry can only refine `note` and fill `category` when the rules fell back to `其他`; rule-parsed dates and specific categories are never overwritten, and extra or unmatched LLM entries are discarded.
 
 ## Architecture
 
@@ -249,7 +249,7 @@ print(tools.handle_message("买零食12.53晚饭18", today="2026-12-12")["reply"
 print(tools.get_summary(today="2026-12-12")["summary"])
 ```
 
-`record_message(text, today=None)` parses and stores entries and returns them with a summary. `handle_message()` decides between a balance query and a new record. `tool_specs()` returns JSON schemas that other agent frameworks can use to register these functions. `LedgerTalkTools()` keeps entries in memory; `LedgerTalkTools(ledger_path="ledger.md")` persists to a Markdown file; `LedgerTalkTools(store=LedgerStore(path), owner=sender)` persists to SQLite. By default the tool layer uses the local parser. With `LEDGERTALK_USE_LLM=1` and a key, it also asks the LLM, but only when the local parser found at least one entry. If the local parser found none, nothing is recorded and the user is asked to resend the message with an amount. An empty LLM result never replaces entries the local parser found, and fields the LLM leaves empty are filled from the local parse.
+`record_message(text, today=None)` parses and stores entries and returns them with a summary. `handle_message()` decides between a balance query and a new record. `tool_specs()` returns JSON schemas that other agent frameworks can use to register these functions. `LedgerTalkTools()` keeps entries in memory; `LedgerTalkTools(ledger_path="ledger.md")` persists to a Markdown file; `LedgerTalkTools(store=LedgerStore(path), owner=sender)` persists to SQLite. By default the tool layer uses the local parser. With `LEDGERTALK_USE_LLM=1` and a key, it also asks the LLM, but only when the local parser found at least one entry. If the local parser found none, nothing is recorded and the user is asked to resend the message with an amount. An empty LLM result, or one with fewer entries than the local parser found, keeps all local results. Otherwise each local entry keeps its type and amount. LLM entries are grouped by amount and matched one-to-one with local entries in the same amount bucket, using the type, note, category, date, and positional signals described above; each LLM entry can be used at most once, and extra or unmatched LLM entries are discarded. The local rules keep their parsed dates and specific (non-`其他`) categories. A matched LLM entry can only refine the `note`, fill `category` when the local category is `其他` (or empty), or fill `date` only if the local date itself is empty. Empty or missing LLM fields leave the local values unchanged.
 
 ### Optional Nebius Token Factory parsing
 
@@ -337,13 +337,21 @@ Agentverse provides environment variables and credentials for hosted agents unde
 ## Tests
 
 ```bash
-python run_tests.py          # 20 local parser cases
-python test_agent_tools.py   # tool layer smoke tests
-python test_review_fixes.py  # regression tests for the review fixes
-python agent_tools.py        # print the full demo conversation as JSON
+python run_tests.py                  # 20 local parser cases
+python test_agent_tools.py           # tool layer smoke tests
+python -m unittest test_review_fixes # 151 regression tests for review fixes and LLM merge hardening
+python -m unittest test_coverage     # 51 offline tests for storage, concurrency, LLM errors, and CLI
+python -m unittest test_chat_agents  # 45 offline tests for local and hosted uAgents chat handlers
+python agent_tools.py                # print the full demo conversation as JSON
 ```
 
-These tests run offline and do not need API keys.
+All 247 unit tests (plus 20 parser cases in `run_tests.py` and the `test_agent_tools.py` smoke checks) run offline and do not need API keys. (`test_chat_agents.py` and the hosted-agent cases in `test_review_fixes.py` require `uagents` from `requirements.txt` and are skipped otherwise.)
+
+With `coverage.py` (`branch = True`) across the six production modules (`agent.py`, `agent_tools.py`, `agentverse_paste.py`, `bookkeeping.py`, `ledger_store.py`, `nebius_llm.py`):
+
+- **Combined (statement + branch) coverage:** 97.8% (3532/3613)
+- **Statement coverage:** 98.8% (2456/2485)
+- **Pure branch coverage:** 95.4% (1076/1128)
 
 ## Project structure
 
@@ -356,9 +364,11 @@ ledgertalk/
 ├── ledger_store.py       # SQLite storage for the local agent
 ├── nebius_llm.py         # Optional Nebius Token Factory parser
 ├── demo.html             # Simplified standalone browser demo
-├── run_tests.py          # Local parser tests
+├── run_tests.py          # Local parser tests (20 cases)
 ├── test_agent_tools.py   # Tool layer smoke tests
-├── test_review_fixes.py  # Regression tests for the review fixes
+├── test_chat_agents.py   # Offline tests for local and hosted chat agents (45 tests)
+├── test_coverage.py      # Offline tests for storage, concurrency, LLM errors, and CLI (51 tests)
+├── test_review_fixes.py  # Regression tests for review fixes and LLM merge rules (151 tests)
 ├── requirements.txt      # Pinned uAgents dependency
 ├── .env.example          # Basic configuration reference
 ├── SUBMISSION.md         # Merry Shipmas 2026 submission notes
@@ -428,6 +438,7 @@ Items marked **Done** are implemented in this version, including changes after c
 - [x] **Done:** Replace the retired default Nebius model with `Qwen/Qwen3-30B-A3B-Instruct-2507` (override with `NEBIUS_MODEL`).
 - [x] **Done:** Strictly validate LLM output and add timeouts, retry limits, and token limits. LLM parsing in the tool layer is opt-in with `LEDGERTALK_USE_LLM=1`, and empty LLM output never overwrites local parse results.
 - [x] **Done:** Discard LLM results when the local rules recognize no entries, so LLM-only entries are never recorded.
+- [x] **Done:** Discard extra or unmatched LLM entries and keep the types and amounts found by the local rules.
 - [ ] **Planned:** Return summary amounts as decimal strings or integer cents instead of floats.
 - [ ] **Planned:** Unify the local, hosted, and browser parsers, and fix duplicate entries in the browser demo.
 - [ ] **Planned:** Add a dependency lock file and an optional pinned dependency list for LLM parsing.

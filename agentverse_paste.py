@@ -1198,22 +1198,53 @@ def strip_llm_marks(entries):
     return cleaned
 
 
-def merge_llm_with_rules(llm_entries, rule_entries):
-    """Combine validated LLM entries with the rule-based parse.
+_NOTE_NOISE_RE = re.compile(
+    r"(?:今天|昨天|前天|大前天|明天|后天|元|块钱|块|毛|角|分|花了|花|付了|付|买了|买|支出|收入|退款|\d+(?:\.\d+)?|\s+|[，,。；;：:！!？?（）()【】\[\]\x22'、\-_/\\])+"
+)
 
-    - If the rules found no entries, discard the LLM result entirely.
-    - No LLM result, or an empty one, never replaces rule results.
-    - An LLM result with fewer entries than the rules would drop amounts,
-      so the rule results are kept.
-    - Fields the LLM left empty/null are filled from the matching rule
-      entry (same amount, otherwise same position when counts agree).
+
+def _note_tokens(text):
+    """Extract normalized characters and bigrams from a note for alignment scoring."""
+    cleaned = _NOTE_NOISE_RE.sub("", (text or "").lower())
+    chars = set(cleaned)
+    bigrams = {cleaned[k:k + 2] for k in range(len(cleaned) - 1)} if len(cleaned) >= 2 else set()
+    return chars, bigrams
+
+
+def _note_overlap(rule_note, llm_note):
+    r_chars, r_bi = _note_tokens(rule_note)
+    l_chars, l_bi = _note_tokens(llm_note)
+    if not r_chars or not l_chars:
+        return 0
+    return 2 * len(r_bi & l_bi) + len(r_chars & l_chars)
+
+
+def merge_llm_with_rules(llm_entries, rule_entries):
+    """Let the LLM enrich rule-based entries without adding or changing entries.
+
+    - The rules decide which entries exist, including their order, date, type,
+      amount, and any non-default category.
+    - No LLM result, or fewer LLM entries than rule entries, keeps the rules.
+    - LLM entries are matched one-to-one to rule entries with the same amount
+      using type, note text overlap, category agreement, and positional order.
+      When extra same-amount LLM entries exist, only entries anchored by note
+      overlap (or matching non-default category when the rule note has no
+      content tokens) can match. This prevents an unanchored or wrong-type
+      extra same-amount entry from preempting an anchored rule entry.
+      This does not resolve every ambiguity: if LLM entries have the same
+      amount and type and equally generic or equally matching notes, with no
+      distinguishing lexical anchor, matching deterministically falls back to
+      category, date, positional proximity, and input order. An extra entry
+      that ties with the intended one can therefore still supply the note.
+    - Matched LLM entries can only refine note and fill category when the rules
+      fell back to "其他". Rule-parsed dates and specific categories are never
+      overwritten. Unmatched LLM entries, including extra ones, are discarded.
     """
-    rule_entries = list(rule_entries or [])
+    rule_entries = [dict(e) for e in (rule_entries or [])]
     if not rule_entries:
         return []
-    if not llm_entries:
-        return strip_llm_marks(rule_entries)
-    if rule_entries and len(llm_entries) < len(rule_entries):
+    llm_entries = list(llm_entries or [])
+    if not llm_entries or len(llm_entries) < len(rule_entries):
         return strip_llm_marks(rule_entries)
 
     def amount_key(entry):
@@ -1222,28 +1253,120 @@ def merge_llm_with_rules(llm_entries, rule_entries):
         except (InvalidOperation, ValueError):
             return None
 
-    used = set()
+    rule_buckets = {}
+    for i, rule in enumerate(rule_entries):
+        key = amount_key(rule)
+        if key is not None:
+            rule_buckets.setdefault(key, []).append(i)
+
+    llm_buckets = {}
+    for j, llm in enumerate(llm_entries):
+        key = amount_key(llm)
+        if key is not None:
+            llm_buckets.setdefault(key, []).append(j)
+
+    def candidate_score(r_idx, l_idx, has_extra, multi_rule):
+        rule = rule_entries[r_idx]
+        llm = llm_entries[l_idx]
+        missing = set(llm.get(LLM_MISSING_KEY) or [])
+        same_type = llm.get("type") == rule.get("type")
+        rule_note = rule.get("note", "")
+        llm_note = "" if "note" in missing else (llm.get("note") or "")
+        r_chars, _ = _note_tokens(rule_note)
+        overlap = _note_overlap(rule_note, llm_note)
+        r_cat = rule.get("category") or "其他"
+        l_cat = "" if "category" in missing else (llm.get("category") or "")
+        cat_match = r_cat != "其他" and l_cat == r_cat
+        cat_conflict = r_cat != "其他" and l_cat not in ("", "其他", r_cat)
+        same_date = "date" not in missing and llm.get("date") == rule.get("date")
+
+        if has_extra:
+            if not same_type:
+                return None
+            if overlap == 0 and not (not r_chars and cat_match and not cat_conflict):
+                return None
+        elif multi_rule and cat_conflict and overlap == 0:
+            return None
+
+        return (
+            1 if same_type else 0,
+            overlap,
+            1 if cat_match else 0,
+            0 if cat_conflict else 1,
+            1 if same_date else 0,
+            -abs(r_idx - l_idx),
+        )
+
+    matches = {}
+    for key, r_indices in rule_buckets.items():
+        l_indices = llm_buckets.get(key)
+        if not l_indices:
+            continue
+        has_extra = len(l_indices) > len(r_indices)
+        multi_rule = len(r_indices) > 1
+        scores = {}
+        for r_idx in r_indices:
+            for l_idx in l_indices:
+                sc = candidate_score(r_idx, l_idx, has_extra, multi_rule)
+                if sc is not None:
+                    scores[(r_idx, l_idx)] = sc
+
+        if not scores:
+            continue
+
+        if len(r_indices) <= 6 and len(l_indices) <= 6:
+            best_total = None
+            best_assign = {}
+
+            def search(pos, used_l, cur_assign, cur_vec):
+                nonlocal best_total, best_assign
+                if pos == len(r_indices):
+                    if best_total is None or cur_vec > best_total:
+                        best_total = cur_vec
+                        best_assign = dict(cur_assign)
+                    return
+                r_idx = r_indices[pos]
+                for l_idx in l_indices:
+                    if l_idx in used_l:
+                        continue
+                    sc = scores.get((r_idx, l_idx))
+                    if sc is None:
+                        continue
+                    used_l.add(l_idx)
+                    cur_assign[r_idx] = l_idx
+                    next_vec = tuple(a + b for a, b in zip(cur_vec, (1,) + sc))
+                    search(pos + 1, used_l, cur_assign, next_vec)
+                    del cur_assign[r_idx]
+                    used_l.remove(l_idx)
+                search(pos + 1, used_l, cur_assign, cur_vec)
+
+            search(0, set(), {}, (0, 0, 0, 0, 0, 0, 0))
+            matches.update(best_assign)
+        else:
+            used_r = set()
+            used_l = set()
+            for (r_idx, l_idx), _ in sorted(scores.items(), key=lambda kv: kv[1], reverse=True):
+                if r_idx in used_r or l_idx in used_l:
+                    continue
+                matches[r_idx] = l_idx
+                used_r.add(r_idx)
+                used_l.add(l_idx)
+
     merged = []
-    same_count = len(llm_entries) == len(rule_entries)
-    for index, llm in enumerate(llm_entries):
-        llm = dict(llm)
-        missing = llm.pop(LLM_MISSING_KEY, [])
-        if missing and rule_entries:
-            match = None
-            key = amount_key(llm)
-            for j, rule in enumerate(rule_entries):
-                if j not in used and key is not None and amount_key(rule) == key:
-                    match = j
-                    break
-            if match is None and same_count and index not in used:
-                match = index
-            if match is not None:
-                used.add(match)
-                rule = rule_entries[match]
-                for field in missing:
-                    if rule.get(field) not in (None, ""):
-                        llm[field] = rule[field]
-        merged.append(llm)
+    for i, rule in enumerate(rule_entries):
+        entry = strip_llm_marks([rule])[0]
+        if i in matches:
+            llm = llm_entries[matches[i]]
+            missing = set(llm.get(LLM_MISSING_KEY) or [])
+            if _llm_blank(entry.get("date")) and "date" not in missing and not _llm_blank(llm.get("date")):
+                entry["date"] = llm["date"]
+            if (entry.get("category") in (None, "", "其他")
+                    and "category" not in missing
+                    and not _llm_blank(llm.get("category"))):
+                entry["category"] = llm["category"]
+            if "note" not in missing and not _llm_blank(llm.get("note")):
+                entry["note"] = llm["note"]
+        merged.append(entry)
     return merged
 
 
@@ -1316,11 +1439,12 @@ def llm_parse(text, today):
 
 def parse_transactions(text, today):
     """规则识别出账目时优先使用 LLM，失败时自动回退到本地规则。"""
-    if not fallback_parse(text, today):
+    rules = fallback_parse(text, today)
+    if not rules:
         return []
     if os.getenv("LLM_API_KEY", "").strip():
         try:
-            return llm_parse(text, today)
+            return merge_llm_with_rules(llm_parse(text, today), rules)
         except Exception as exc:
             print(f"LLM 解析失败，已启用本地规则：{type(exc).__name__}", file=sys.stderr)
 
