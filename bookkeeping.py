@@ -174,9 +174,37 @@ CLAUSE_SPLIT_RE = re.compile(r"[，,、。；;！!？?\n\r]+")
 NO_SPEND_RE = re.compile(r"(没花钱|没有花钱|没消费|零支出|没花|没有花|未花钱|没买)")
 DELETE_RE = re.compile(r"(删除|删掉|撤销|取消|撤回)")
 FOREIGN_RE = re.compile(
-    r"([$€£]\s*\d|\d\s*(美元|美金|日元|日圆|欧元|英镑|港币|港元|韩元|USD|JPY|EUR|GBP|HKD|KRW)|"
-    r"(美元|美金|日元|欧元|英镑|港币|USD|JPY|EUR)\s*\d)",
+    r"([$€£＄﹩]\s*\d|\d\s*[$€£＄﹩]|\d\s*(美元|美金|日元|日圆|欧元|英镑|港币|港元|韩元|USD|JPY|EUR|GBP|HKD|KRW)|"
+    r"(美元|美金|日元|欧元|英镑|港币|USD|JPY|EUR)\s*\d|"
+    # "20刀" is slang for 20 US dollars; "买刀20"/"菜刀" are objects and do not match.
+    r"\d\s*刀(?![片具子锋鋒口刃柄架]))",
     re.I,
+)
+# Money that was not actually received or returned must not be recorded.
+NOT_RECEIVED_RE = re.compile(
+    r"(没|没有|未|尚未)(有)?(到账|到帐|到|收到|收|发|发放|下来|打来|转入)"
+    r"|(退款|退钱|钱)?(还没|没有|没|未)(退成|退回|退到|退)"
+)
+NOT_RECEIVED_FOLLOW_RE = re.compile(
+    r"^(但是|但|不过|可是)?(还没|还没有|没|没有|未|尚未)(有)?"
+    r"(到账|到帐|到|收到|收|发|发放|下来|打来|转入|退成|退回|退到|退)了?[。！!]?$"
+)
+NOT_RECEIVED_MESSAGE = "「{clause}」像是说这笔钱还没有到账或没有退回，未记账。如果已经到账，请去掉否定说法再发一次。"
+# A clause that only states a spending total, e.g. "一共花了35" or "今天花了55".
+_TOTAL_FILLER = (
+    "今天|今日|昨天|昨日|前天|大前天|一共|总共|合计|总计|共计|共|全部|一起|"
+    "花了|花费|花|消费了|消费|支出了|支出|支付了|支付|付了|用了|差不多|大概|大约|约|"
+    "人民币|块钱|元|块|¥|￥"
+)
+GENERIC_TOTAL_RE = re.compile(
+    r"^[\s，,]*(?:(?:" + _TOTAL_FILLER + r")|[\d.]+|\s)*"
+    r"(?:花了|花费|花|消费了|消费|支出了|支出|支付了|支付|付了|用了|一共|总共|合计|总计|共计|共)"
+    r"(?:(?:" + _TOTAL_FILLER + r")|[\d.]+|\s)*$"
+)
+BREAKDOWN_RE = re.compile(r"^(其中|包括|包含|内含)")
+DOUBLE_COUNT_MESSAGE = (
+    "「{clause}」像是在说合计或其中的一部分，和同一条消息里的其他记录一起记会重复计算，"
+    "未记账。请只发合计，或只发每一笔明细。"
 )
 FULL_DATE_RE = re.compile(r"(\d{4})\s*[年/.\-]\s*(\d{1,2})\s*[月/.\-]\s*(\d{1,2})\s*[日号]?")
 MONTH_DAY_RE = re.compile(r"(?<!\d)(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]?")
@@ -185,13 +213,13 @@ QUANTITY_RE = re.compile(
 )
 NUMBER_RE = re.compile(r"\d+(?:[.,]\d+)*")
 CN_NUMBER_RE = re.compile(r"[零〇一二两三四五六七八九十百千万亿]+\s*(元|块|千|万)|\d\s*[千万亿]|(?<!\d)[千万]\s*\d")
-SPEND_VERB_RE = re.compile(r"(买|花|付|消费|支出|购|充|交|订)")
+SPEND_VERB_RE = re.compile(r"(买|花|付|消费|支出|购|充|交|订|用了|用掉|用完|用出去)")
 ARRIVAL_RE = re.compile(r"(到了|到账|入账|收到|发了|打来|转入|到帐)")
 INCOME_WORD_RE = re.compile(r"(生活费|收入|工资|奖金|到账|入账|到了|奖学金|兼职)")
 REFUND_WORD_RE = re.compile(r"(退款|退了|退回|退钱)")
 REFUND_NEG_RE = re.compile(r"(不需要|不用|不要|没有|没|未|不是|无需|别)(退款|退)")
 AA_SHARE_RE = re.compile(r"(?:我付了|我出了|我支付了|我那份|我的那份|我分摊)\s*(\d+(?:\.\d+)?)?")
-PURCHASE_RE = re.compile(r"(买|花了|花|支付|付了|消费|支出|充|交了)")
+PURCHASE_RE = re.compile(r"(买|花了|花|支付|付了|消费|支出|充|交了|用了|用掉|用完|用出去)")
 
 
 # Relative words that point at a day after today. "明天"/"后天"/"大后天" are
@@ -723,6 +751,21 @@ def _clause_date(clause, today, inherited):
     # The Chinese-date conversion above may change offsets, so mask in the converted text.
     for wm, _, _ in reversed(_all_weekdays(masked, today)):
         masked = masked[:wm.start()] + " " * (wm.end() - wm.start()) + masked[wm.end():]
+    days_ago = None
+    for dm in DAYS_AGO_RE.finditer(masked):
+        n = _days_ago_value(dm.group("n"))
+        if n is None:
+            continue
+        value = today - dt.timedelta(days=n)
+        if days_ago is not None and days_ago != value:
+            raise ParseProblem(f"「{clause}」里有不同的日期，请拆开说明，未记账。")
+        days_ago = value
+    if days_ago is not None:
+        if explicit is not None and explicit != days_ago:
+            raise ParseProblem(f"「{clause}」里有不同的日期，请拆开说明，未记账。")
+        if week_dates and days_ago not in week_dates:
+            raise ParseProblem(f"「{clause}」里有不同的日期，请拆开说明，未记账。")
+        masked = DAYS_AGO_RE.sub(_blank, masked)
     compact = re.sub(r"\s+", "", clause)
     if "大前天" in clause:
         relative = today - dt.timedelta(days=3)
@@ -730,12 +773,18 @@ def _clause_date(clause, today, inherited):
         relative = today - dt.timedelta(days=2)
     elif "昨天" in clause or "昨日" in clause:
         relative = today - dt.timedelta(days=1)
+    elif "前晚" in clause:
+        relative = today - dt.timedelta(days=2)
+    elif "昨晚" in clause or "昨夜" in clause or "昨晚上" in clause:
+        relative = today - dt.timedelta(days=1)
     elif "明天" in compact or "后天" in compact:
         raise ParseProblem(FUTURE_DATE_MESSAGE)
     elif FUTURE_WORD_RE.search(compact):
         raise ParseProblem(FUTURE_DATE_MESSAGE)
     elif week_dates:
         relative = next(iter(week_dates))
+    elif days_ago is not None:
+        relative = days_ago
     elif "今天" in clause or "今日" in clause:
         relative = today
 
@@ -889,7 +938,213 @@ def _check_share(text, clause):
     return value
 
 
+
+# --- v5: remaining silent mis-records -------------------------------------
+# "N天前" is an exact date; mask it so its number is not read as an amount.
+DAYS_AGO_RE = re.compile(
+    r"(?<![\d.])(?P<n>\d{1,3}|[一二两兩三四五六七八九十]+)\s*(?:天|日)前(?!台|臺)"
+)
+# Relative periods that do not name one day. Recording them as today is wrong.
+VAGUE_DATE_RE = re.compile(
+    r"上上?(?:个|個)?(?:周|週|星期|礼拜|禮拜)(?![一二三四五六日天末\d末])"
+    r"|上上?(?:个|個)?月"
+    r"|去年|前年"
+    r"|前几天|前幾天|几天前|幾天前|前些天|前些日子|前阵子|前陣子"
+    r"|(?:一|1)\s*(?:个|個)?(?:周|週|星期|礼拜|禮拜)前|半(?:个|個)月前"
+    r"|(?:两|兩|二|2)\s*(?:个|個)?(?:周|週|星期|礼拜|禮拜)前"
+    r"|前一天|前些时候"
+)
+_DATE_FILLER_RE = re.compile(
+    r"大前天|前天|昨天|昨日|前晚|昨晚上|昨晚|昨夜|今天|今日|当天|當天"
+    r"|早上|早晨|清晨|上午|中午|下午|傍晚|晚上|夜里|夜间|凌晨|吃的|买的|花的|的|了|是"
+)
+VAGUE_DATE_MESSAGE = (
+    "「{word}」没有指明具体哪一天，未记账。请写明日期再发一次，例如「12月28日午饭20」。"
+)
+DATE_CONFLICT_MESSAGE = (
+    "「{clause}」里的日期和前面记录的日期不一致或对应关系不清楚，未记账。"
+    "请按日期拆开发送，例如「昨天午饭20」和「前天打车15」。"
+)
+
+
+def _days_ago_value(token):
+    if token.isdigit():
+        return int(token)
+    try:
+        return _date_part_value(token, token)
+    except ParseProblem:
+        return None
+
+
+def _pure_date_clause(clause, today):
+    """If an amount-less clause only states a date, return (date, explicit).
+
+    explicit is False when the clause names today ("今天"), which changes nothing.
+    Returns None when the clause says more than a date.
+    """
+    try:
+        date_value, masked, explicit = _clause_date(clause, today, None)
+    except ParseProblem:
+        return None
+    if not explicit:
+        compact = re.sub(r"\s+", "", clause)
+        if not re.fullmatch(r"(?:今天|今日)(?:早上|上午|中午|下午|晚上)?", compact):
+            return None
+    rest = masked
+    for wm, _, _ in reversed(_all_weekdays(rest, today)):
+        rest = rest[:wm.start()] + " " * (wm.end() - wm.start()) + rest[wm.end():]
+    rest = DAYS_AGO_RE.sub(" ", rest)
+    rest = FULL_DATE_RE.sub(" ", rest)
+    rest = MONTH_DAY_RE.sub(" ", rest)
+    rest = _DATE_FILLER_RE.sub(" ", rest)
+    rest = re.sub(r"[\s，,。.!！?？~～]+", "", rest)
+    if rest:
+        return None
+    return date_value, explicit
+
+
+def _vague_date_word(clause, at_edge_only=False):
+    """Return a vague relative-period word used as a date in the clause, else None."""
+    for m in VAGUE_DATE_RE.finditer(clause):
+        before = clause[:m.start()].strip()
+        after = clause[m.end():].strip()
+        if before.endswith(("买", "買", "订", "订阅")) or after.startswith(("刊", "的报纸", "的杂志")):
+            continue
+        if at_edge_only:
+            lead = re.sub(r"^(?:我|在|是)", "", before)
+            tail = re.sub(r"(?:的|了)$", "", after)
+            if lead and tail:
+                continue
+        return m.group(0)
+    return None
+
+
+# Spending verbs that turn an income word into an expense ("生活费用了20").
+SPENT_VERB_RE = re.compile(r"(用了|用掉|用完|用出去|花掉|花光|消费了|花费)")
+
+# Amount-less activities that are usually paid for, e.g. "看电影，午饭20".
+MISSING_ACTIVITY_RE = re.compile(
+    r"(看电影|看了电影|电影票|看电影了|唱歌|唱k|ktv|逛街|看病|看医生|健身|旅游|旅行|"
+    r"玩游戏|打游戏|聚餐|游乐园|演唱会|展览|剧本杀|密室逃脱|洗浴|游泳|打球|按摩|足疗)",
+    re.I,
+)
+# Trigger words that usually describe the same purchase when they follow it.
+_SAME_ITEM_WORDS = ("外卖", "套餐", "餐费", "车费", "手机费", "会员费")
+_INCLUDED_PREFIX_RE = re.compile(r"(加|含|带|帶|配|包括|含有|附|送)\s*$|的\s*$")
+
+
+def _extra_item_label(clause):
+    """Find an amount-less second item inside a recorded clause.
+
+    "午饭20 奶茶" / "午饭20和奶茶" / "午饭20 看电影": the extra item is folded
+    into the note. Only look after an amount, so "咖啡奶茶20" (one drink) and
+    "外卖午饭20" stay single entries. A trigger followed by its own amount
+    ("午饭20 打车15") is not extra.
+    """
+    scan = _normalize_chinese_dates(clause)
+    for rx in (FULL_DATE_RE, MONTH_DAY_RE):
+        scan = rx.sub(_blank, scan)
+    for wm, _, _ in reversed(_all_weekdays(scan, dt.date(2000, 1, 3))):
+        scan = scan[:wm.start()] + " " * (wm.end() - wm.start()) + scan[wm.end():]
+    scan = DAYS_AGO_RE.sub(_blank, scan)
+    quantities = [(m.start(), m.end()) for m in QUANTITY_RE.finditer(scan)]
+    scan = QUANTITY_RE.sub(_blank, TIME_RE.sub(_blank, scan))
+    numbers = list(NUMBER_RE.finditer(scan))
+    if not numbers:
+        return None
+    # "花了35买书" / "20元午饭": the amount comes first and the item after it
+    # is what was bought, not a second item. Only later items can be extra.
+    first_item_after_amount = not any(word in scan[:numbers[0].start()] for word in TRIGGERS)
+    found = []
+    for k, num in enumerate(numbers):
+        stop = numbers[k + 1].start() if k + 1 < len(numbers) else len(scan)
+        tail = scan[num.end():stop]
+        unit = re.match(r"\s*(?:元|块|塊|圆|圓)?(?:钱|錢)?", tail)
+        offset = unit.end() if unit else 0
+        body = tail[offset:]
+        base = num.end() + offset
+        candidates = []
+        for word in TRIGGERS:
+            for m in re.finditer(re.escape(word), body, re.I):
+                candidates.append((m.start(), m.end(), word))
+        for m in MISSING_ACTIVITY_RE.finditer(body):
+            candidates.append((m.start(), m.end(), m.group(0)))
+        candidates.sort(key=lambda c: (c[0], -(c[1] - c[0])))
+        kept = []
+        for c in candidates:
+            if any(q[0] <= c[0] and c[1] <= q[1] for q in kept):
+                continue
+            kept.append(c)
+        if k + 1 < len(numbers) and kept:
+            # The last trigger before the next amount belongs to that amount.
+            kept = kept[:-1]
+        if k == 0 and first_item_after_amount and kept:
+            kept = kept[1:]
+        for start, end, word in kept:
+            if word in _SAME_ITEM_WORDS:
+                continue
+            if _INCLUDED_PREFIX_RE.search(body[:start]):
+                continue
+            # "午饭20块 3杯奶茶": a counted quantity right before the item.
+            if any(q[1] <= base + start and not scan[q[1]:base + start].strip() for q in quantities):
+                continue
+            if MISSING_AMOUNT_SKIP_RE.search(body) or NO_SPEND_RE.search(body):
+                continue
+            found.append(word)
+    return found[0] if found else None
+
+
+# Shared costs: a group total plus the user's own share must not be summed.
+GROUP_TOTAL_RE = re.compile(
+    r"(?:两人|兩人|俩人|俩|两个人|兩個人|我们俩|我們倆|我俩|我们|我們|大家|仨|三人|三个人|四人|四个人|几个人|"
+    r"和\S{1,4}|跟\S{1,4}|与\S{1,4})\s*(?:一起|一块儿)?\s*(?:一共|总共|合计|总计|共计|共|一起)"
+    r"|(?:一共|总共|合计|总计|共计)\s*(?:两人|兩人|俩人|两个人|三人|三个人|大家)"
+)
+OWN_SHARE_RE = re.compile(r"(?:我付了|我出了|我支付了|我给了|我那份|我的那份|我分摊|我应付|我该付|我掏了)")
+SHARED_COST_MESSAGE = (
+    "「{total}」是多人合计，和同一条消息里的其他记录一起记会重复计算，未记账。"
+    "如果只想记自己付的部分，请只发自己那份，例如「我付了30」。"
+)
+GENERIC_SHOPPING_RE = re.compile(r"(买东西|买了东西|买了点东西|买些东西|买的东西|购物)")
+GENERIC_SHOPPING_MESSAGE = (
+    "「{clause}」可能是购物合计，也可能是另一笔，和同一条消息里的其他记录一起记可能重复计算，"
+    "未记账。请只发合计，或只发每一笔明细（例如「买书30，买水果50」）。"
+)
+
+
+# Amount-less clauses that still describe a transaction, e.g. "奶茶" in "午饭20，奶茶".
+MISSING_AMOUNT_VERB_RE = re.compile(
+    r"(买|花了|花钱|支付|付了|消费|支出|充值|充了|交了|交费|吃了|喝了|点了|订了|购)"
+)
+MISSING_AMOUNT_SKIP_RE = re.compile(
+    r"(谢谢|多谢|好的|好滴|记账|记一下|记一笔|帮我记|你好|在吗|哈哈|"
+    r"花呗|好吃|吃饱|吃撑|买一送一|不需要|不用|不要|无需)"
+)
+
+
+def _missing_amount_label(clause):
+    """Return a short label if an amount-less clause names a transaction, else None."""
+    if (NO_SPEND_RE.search(clause) or MISSING_AMOUNT_SKIP_RE.search(clause)
+            or REFUND_NEG_RE.search(clause)):
+        return None
+    for word in TRIGGERS:
+        if word in clause:
+            return word
+    activity = MISSING_ACTIVITY_RE.search(clause)
+    if activity:
+        return activity.group(0)
+    if (
+        MISSING_AMOUNT_VERB_RE.search(clause)
+        or INCOME_WORD_RE.search(clause)
+        or REFUND_WORD_RE.search(clause)
+    ):
+        label = re.sub(r"\s+", "", clause)
+        return label[:12] or clause
+    return None
+
+
 def parse_message(text, today=None):
+
     """Parse a chat message clause by clause.
 
     Returns {"entries": [...], "problems": [reason, ...], "query": bool}.
@@ -919,7 +1174,10 @@ def parse_message(text, today=None):
     raw = re.sub(r"一块儿", "一起", raw)
     clauses = [c.strip() for c in CLAUSE_SPLIT_RE.split(raw) if c.strip()]
     entries = []
+    clause_sources = []
+    missing_amount = []
     inherited = None
+    clause_log = []  # v5: (kind, clause, date, explicit, entry_start, entry_count)
     index = 0
     while index < len(clauses):
         clause = clauses[index]
@@ -949,6 +1207,11 @@ def parse_message(text, today=None):
 
             if FOREIGN_RE.search(clause):
                 raise ParseProblem(f"「{clause}」含外币，目前只支持人民币，未记账。")
+
+            if NOT_RECEIVED_RE.search(clause) and (
+                INCOME_WORD_RE.search(clause) or REFUND_WORD_RE.search(clause)
+            ):
+                raise ParseProblem(NOT_RECEIVED_MESSAGE.format(clause=original_clause))
 
             if NO_SPEND_RE.search(clause):
                 # “早饭没花钱但也买了奶茶15” contains another purchase.
@@ -1011,18 +1274,43 @@ def parse_message(text, today=None):
                     or meaningful
                 ):
                     raise ParseProblem(
-                        f"「{original_clause}」只写了时间，没写清楚金额，请用阿拉伯数字标明金额，例如「晚上19点晚饭20元」，未记账。"
+                        f"「{original_clause}」只写了时间，没写清楚金额，请用阿拉伯数字标明金额，例如「晚上8点晚饭25元」；如果 8 是金额，请写成「晚饭8元」，未记账。"
                     )
             if not amounts and "AA" not in clause.upper():
-                if explicit and not any(word in clause for word in TRIGGERS):
-                    continue
-                if re.search(r"(月|日|号)", clause) and explicit:
-                    continue
-                # A clause that names a purchase but lost its amount (date only).
-                if explicit and not amounts:
-                    continue
+                # "午饭20，奶茶": remember the clause; reported below only if
+                # another clause recorded something, so nothing is dropped silently.
+                if not is_query_clause:
+                    pure = _pure_date_clause(original_clause, today)
+                    if pure is not None:
+                        clause_log.append(("date", original_clause, pure[0], pure[1], len(entries), 0))
+                        continue
+                    vague = _vague_date_word(original_clause)
+                    if vague:
+                        clause_log.append(("vague", vague, None, False, len(entries), 0))
+                        continue
+                label = None if is_query_clause else _missing_amount_label(original_clause)
+                if label:
+                    missing_amount.append(label)
                 continue
             new_entries = _parse_clause(clause, date_value, masked, amounts)
+            clause_sources.append((original_clause, len(new_entries)))
+            if new_entries:
+                own_date = explicit or inherited is not None
+                clause_log.append(("entry", original_clause, date_value, own_date, len(entries), len(new_entries)))
+                vague = _vague_date_word(original_clause, at_edge_only=True)
+                if vague and not explicit:
+                    clause_log.append(("vague", vague, None, False, len(entries), 0))
+                extra = _extra_item_label(original_clause)
+                if extra and "AA" not in clause.upper():
+                    missing_amount.append(extra)
+            # "生活费3000，还没到账" / "退款20，还没退": the next clause denies it.
+            if (
+                new_entries
+                and new_entries[-1]["type"] in ("收入", "退款")
+                and index < len(clauses)
+                and NOT_RECEIVED_FOLLOW_RE.search(clauses[index].strip())
+            ):
+                raise ParseProblem(NOT_RECEIVED_MESSAGE.format(clause=original_clause + "，" + clauses[index].strip()))
             if clause != original_clause:
                 # Keep the user's own wording in the note (e.g. "晚饭5毛").
                 for item in new_entries:
@@ -1031,6 +1319,100 @@ def parse_message(text, today=None):
             entries.extend(new_entries)
         except ParseProblem as problem:
             result["problems"].append(problem.reason)
+
+    if len(entries) > 1 and not result["problems"]:
+        produced = [c for c, n in clause_sources if n]
+        totals = [c for c in produced if GENERIC_TOTAL_RE.search(c) and not BREAKDOWN_RE.search(c)]
+        breakdowns = [c for c in produced if BREAKDOWN_RE.search(c)]
+        if totals and len(totals) < len(produced):
+            result["problems"].append(DOUBLE_COUNT_MESSAGE.format(clause=totals[0]))
+        elif breakdowns:
+            result["problems"].append(DOUBLE_COUNT_MESSAGE.format(clause=breakdowns[0]))
+
+    # v5: vague relative periods (上周 / 上个月 / 去年 ...) must not silently become today.
+    if entries and not result["problems"]:
+        vague = [c for kind, c, _, _, _, _ in clause_log if kind == "vague"]
+        if vague:
+            result["problems"].append(VAGUE_DATE_MESSAGE.format(word=vague[0]))
+
+    # v5: a date written after the entry ("午饭20，昨天") applies to it.
+    if entries and not result["problems"]:
+        entry_positions = [i for i, item in enumerate(clause_log) if item[0] == "entry"]
+        for pos, (kind, dclause, dvalue, dexplicit, before, _) in enumerate(clause_log):
+            if kind != "date":
+                continue
+            later = [i for i in entry_positions if i > pos]
+            earlier = [i for i in entry_positions if i < pos]
+            if later or not earlier:
+                # Leading or middle date: keep the existing forward inheritance,
+                # unless entries before it would be left on another day.
+                if later and earlier and dexplicit:
+                    before_entries = [clause_log[i] for i in earlier]
+                    if any(e[2] != dvalue for e in before_entries):
+                        result["problems"].append(DATE_CONFLICT_MESSAGE.format(clause=dclause))
+                        break
+                continue
+            if not dexplicit:
+                continue
+            trailing_dates = {
+                item[2] for k, item in enumerate(clause_log)
+                if item[0] == "date" and item[3]
+                and not [j for j in entry_positions if j > k]
+            }
+            if len(trailing_dates) > 1:
+                result["problems"].append(DATE_CONFLICT_MESSAGE.format(clause=dclause))
+                break
+            targets = [clause_log[i] for i in earlier]
+            total = sum(e[5] for e in targets)
+            if total > 1 or len(targets) > 1:
+                result["problems"].append(
+                    f"「{dclause}」写在后面，但前面有多笔记录，不确定它指哪一笔，未记账。"
+                    "请把日期写在对应的那一笔前面，例如「昨天午饭20」。"
+                )
+                break
+            target = targets[0]
+            if target[3] and target[2] != dvalue:
+                result["problems"].append(DATE_CONFLICT_MESSAGE.format(clause=dclause))
+                break
+            for item in entries[target[4]:target[4] + target[5]]:
+                item["date"] = dvalue.isoformat()
+        # Two trailing dates that disagree.
+        if not result["problems"]:
+            pass
+
+    # v5: shared costs and generic shopping totals.
+    if len(entries) > 1 and not result["problems"]:
+        produced = [(c, n) for c, n in clause_sources if n]
+        groups = [c for c, _ in produced if GROUP_TOTAL_RE.search(c) and "AA" not in c.upper()]
+        if groups and len(produced) > 1:
+            others = [c for c, _ in produced if c not in groups]
+            shares = [c for c in others if OWN_SHARE_RE.search(c)]
+            if len(produced) == 2 and len(shares) == 1:
+                share_entries = [e for e in entries if e["note"] == clean_note(shares[0])]
+                total_entries = [e for e in entries if e["note"] == clean_note(groups[0])]
+                if (
+                    len(share_entries) == 1 and len(total_entries) == 1
+                    and Decimal(share_entries[0]["amount"]) <= Decimal(total_entries[0]["amount"])
+                ):
+                    entries = share_entries
+                    for item in clause_log:
+                        pass
+                else:
+                    result["problems"].append(SHARED_COST_MESSAGE.format(total=groups[0]))
+            else:
+                result["problems"].append(SHARED_COST_MESSAGE.format(total=groups[0]))
+        if not result["problems"] and len(entries) > 1:
+            produced_now = [c for c, n in clause_sources if n]
+            shopping = [c for c in produced_now if GENERIC_SHOPPING_RE.search(c)]
+            if shopping and len(produced_now) > 1:
+                result["problems"].append(GENERIC_SHOPPING_MESSAGE.format(clause=shopping[0]))
+
+    if entries and missing_amount and not result["problems"]:
+        labels = "、".join(dict.fromkeys(missing_amount))
+        result["problems"].append(
+            f"「{labels}」还没写金额，这条消息没有记账。请补上金额后整条再发一次，"
+            f"或者只发已经写了金额的部分。"
+        )
 
     if len(entries) > MAX_ENTRIES_PER_MESSAGE:
         result["problems"].append(f"一条消息最多记 {MAX_ENTRIES_PER_MESSAGE} 笔，请分几条发送，未记账。")
