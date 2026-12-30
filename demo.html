@@ -39,8 +39,9 @@
       <input id="input" placeholder="试试：午饭25，打车18" autocomplete="off">
       <button type="submit">Send</button>
     </form>
-    <p class="note">This page is a no-login demo of the same local parser the
-    Agentverse agent runs. Your entries stay in this browser tab only.</p>
+    <p class="note">This page is a no-login demo that runs the same rule parser
+    as the Agentverse agent, including its dates, rejections and summaries.
+    Your entries stay in this browser tab only.</p>
   </div>
 
   <div class="card">
@@ -51,51 +52,2033 @@
   </div>
 </main>
 <script>
-const KEYWORDS={"餐饮":["早饭","午饭","晚饭","零食","奶茶","咖啡","外卖"],"交通":["打车","滴滴","地铁","公交"],"通讯":["话费","流量"],"订阅":["订阅","会员","模型"],"学习":["买书","课程"],"生活":["理发","日用品"]};
-let entries=[];
-const chat=document.getElementById('chat');
-function add(text,who){const d=document.createElement('div');d.className='msg '+who;d.textContent=text;chat.appendChild(d);chat.scrollTop=chat.scrollHeight;}
-function summary(){
-  const inc=entries.filter(e=>e.type==='收入').reduce((s,e)=>s+e.amount,0);
-  if(!inc)return null;
-  const spent=entries.filter(e=>e.type==='支出').reduce((s,e)=>s+e.amount,0);
-  const refunds=entries.filter(e=>e.type==='退款').reduce((s,e)=>s+e.amount,0);
-  return {spent,refunds,balance:inc-spent+refunds};
+const LT = (() => {
+// ---- minimal Python runtime (generated demo support) ----
+class PyTuple extends Array { }
+class PySet { constructor(it){ this.m = new Map(); if (it) for (const x of it) this.add(x); }
+  add(x){ this.m.set(pkey(x), x); } has(x){ return this.m.has(pkey(x)); }
+  [Symbol.iterator](){ return this.m.values(); } get size(){ return this.m.size; } }
+class PyDict { constructor(){ this.m = new Map(); }
+  set(k, v){ this.m.set(pkey(k), [k, v]); return v; }
+  get(k, d){ const e = this.m.get(pkey(k)); return e ? e[1] : (d === undefined ? null : d); }
+  has(k){ return this.m.has(pkey(k)); }
+  del(k){ this.m.delete(pkey(k)); }
+  keys(){ return Array.from(this.m.values(), e => e[0]); }
+  values(){ return Array.from(this.m.values(), e => e[1]); }
+  items(){ return Array.from(this.m.values(), e => new PyTuple(e[0], e[1])); }
+  update(o){ for (const [k, v] of o.items()) this.set(k, v); }
+  setdefault(k, d){ if (!this.has(k)) this.set(k, d === undefined ? null : d); return this.get(k); }
+  pop(k, d){ if (this.has(k)) { const v = this.get(k); this.del(k); return v; } if (d !== undefined) return d; throw new Error("KeyError"); }
+  get size(){ return this.m.size; }
+  [Symbol.iterator](){ return this.keys()[Symbol.iterator](); } }
+function pydict(pairs){ const d = new PyDict(); for (const [k, v] of pairs) d.set(k, v); return d; }
+function pkey(k){ if (k instanceof PyTuple || Array.isArray(k)) return "t:" + JSON.stringify(Array.from(k, pkey));
+  if (typeof k === "string") return "s:" + k; if (k instanceof Decimal) return "n:" + k.toString();
+  if (k instanceof PyDate) return "d:" + k.isoformat(); return typeof k + ":" + String(k); }
+
+const CP = s => Array.from(s);
+function cpslice(s, a, b){ return CP(s).slice(a, b).join(""); }
+function idx(i, n){ if (i === null || i === undefined) return undefined; return i < 0 ? i + n : i; }
+
+class Decimal {
+  // value = n / 10^s
+  constructor(v){ if (v instanceof Decimal) { this.n = v.n; this.s = v.s; return; }
+    let str = typeof v === "number" ? String(v) : String(v).trim();
+    const m = /^([+-]?)(\d*)(?:\.(\d*))?$/.exec(str);
+    if (!m || (m[2] === "" && (m[3] === undefined || m[3] === ""))) { const e = new Error("InvalidOperation"); e.pytype = "InvalidOperation"; throw e; }
+    const frac = m[3] || ""; this.s = frac.length; this.n = BigInt((m[2] || "0") + frac) * (m[1] === "-" ? -1n : 1n); }
+  static make(n, s){ const d = Object.create(Decimal.prototype); d.n = n; d.s = s; return d; }
+  align(o){ o = new Decimal(o); const s = Math.max(this.s, o.s);
+    return [this.n * 10n ** BigInt(s - this.s), o.n * 10n ** BigInt(s - o.s), s]; }
+  add(o){ const [a, b, s] = this.align(o); return Decimal.make(a + b, s); }
+  sub(o){ const [a, b, s] = this.align(o); return Decimal.make(a - b, s); }
+  mul(o){ o = new Decimal(o); return Decimal.make(this.n * o.n, this.s + o.s); }
+  div(o){ o = new Decimal(o); // exact decimal division where possible, else 20 digits
+    let n = this.n * 10n ** BigInt(o.s); let d = o.n * 10n ** BigInt(this.s); let s = 0;
+    if (d < 0n) { d = -d; n = -n; }
+    let q = n / d; let r = n % d;
+    while (r !== 0n && s < 28) { n = r * 10n; q = q * 10n + n / d; r = n % d; s++; }
+    return Decimal.make(q, s); }
+  neg(){ return Decimal.make(-this.n, this.s); }
+  cmp(o){ const [a, b] = this.align(o); return a < b ? -1 : a > b ? 1 : 0; }
+  is_finite(){ return true; }
+  quantize(q){ // ROUND_HALF_UP to q's exponent
+    const target = q.s; if (this.s <= target) { return Decimal.make(this.n * 10n ** BigInt(target - this.s), target); }
+    const f = 10n ** BigInt(this.s - target); let v = this.n / f; const r = this.n % f;
+    const ar = r < 0n ? -r : r; if (ar * 2n >= f) v += this.n < 0n ? -1n : 1n; return Decimal.make(v, target); }
+  toString(){ let neg = this.n < 0n; let digits = (neg ? -this.n : this.n).toString();
+    if (this.s > 0) { digits = digits.padStart(this.s + 1, "0"); digits = digits.slice(0, -this.s) + "." + digits.slice(-this.s); }
+    return (neg ? "-" : "") + digits; }
+  toFixed(k){ return this.quantize(Decimal.make(1n, k)).toString(); }
 }
-function handle(text){
-  text=text.trim(); if(!text)return;
-  add(text,'me');
-  if(/还剩多少|余额|花了多少/.test(text)){
-    const s=summary();
-    add(s?`本期已花 ¥${s.spent.toFixed(2)}，退款 ¥${s.refunds.toFixed(2)}，剩余 ¥${s.balance.toFixed(2)}。`
-         :'还没有生活费收入记录，先记一笔，比如「生活费3000到了」。','bot');
-    return;
+const InvalidOperation = "InvalidOperation";
+
+function daysFromCivil(y, m, d){ y -= m <= 2 ? 1 : 0; const era = Math.floor(y / 400); const yoe = y - era * 400;
+  const doy = Math.floor((153 * (m + (m > 2 ? -3 : 9)) + 2) / 5) + d - 1; const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+  return era * 146097 + doe - 719468; }
+function civilFromDays(z){ z += 719468; const era = Math.floor(z / 146097); const doe = z - era * 146097;
+  const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
+  const y = yoe + era * 400; const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+  const mp = Math.floor((5 * doy + 2) / 153); const d = doy - Math.floor((153 * mp + 2) / 5) + 1; const m = mp + (mp < 10 ? 3 : -9);
+  return [y + (m <= 2 ? 1 : 0), m, d]; }
+function monthrange(y, m){ const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0; return [0, [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1]]; }
+class PyDate {
+  constructor(y, m, d){ if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d) || m < 1 || m > 12 || d < 1 || d > monthrange(y, m)[1] || y < 1 || y > 9999) { const e = new Error("ValueError"); e.pytype = "ValueError"; throw e; }
+    this.year = y; this.month = m; this.day = d; }
+  ordinal(){ return daysFromCivil(this.year, this.month, this.day); }
+  addDays(n){ const [y, m, d] = civilFromDays(this.ordinal() + n); return new PyDate(y, m, d); }
+  weekday(){ return ((this.ordinal() + 3) % 7 + 7) % 7; } // 1970-01-01 was Thursday; Monday=0
+  isoformat(){ return String(this.year).padStart(4, "0") + "-" + String(this.month).padStart(2, "0") + "-" + String(this.day).padStart(2, "0"); }
+  replace(kw){ return new PyDate(kw.year ?? this.year, kw.month ?? this.month, kw.day ?? this.day); }
+  cmp(o){ return this.ordinal() - o.ordinal(); }
+}
+class PyDelta { constructor(days){ this.days = days; } }
+const dt = {
+  date: Object.assign(function(y, m, d){ return new PyDate(y, m, d); }, { }),
+  timedelta: function(kw){ return new PyDelta(kw.days || 0); },
+  datetime: { now(tz){ const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+      const g = t => Number(parts.find(p => p.type === t).value); return { date(){ return new PyDate(g("year"), g("month"), g("day")); } }; },
+    strptime(s, fmt){ const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s); if (!m) { const e = new Error("ValueError"); e.pytype = "ValueError"; throw e; }
+      return { date(){ return new PyDate(+m[1], +m[2], +m[3]); } }; } },
+};
+const calendar = { monthrange };
+const ZoneInfo = function(){ return null; };
+
+// ---- regex ----
+const PY_SPACE = "\\t\\n\\x0b\\x0c\\r\\x1c-\\x1f \\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
+function pyToJs(p){ p = p.split("[\\W_]").join("[^\\p{L}\\p{N}]"); let out = ""; let inClass = false;
+  for (let i = 0; i < p.length; i++) { const c = p[i];
+    if (c === "\\") { const d = p[i + 1]; i++;
+      if ("dDsSwW".includes(d)) { const map = { d: "\\p{Nd}", D: "\\P{Nd}", s: "[" + PY_SPACE + "]", S: "[^" + PY_SPACE + "]", w: "[\\p{L}\\p{N}_]", W: "[^\\p{L}\\p{N}_]" };
+        let rep = map[d]; if (inClass) { if (d === "s") rep = PY_SPACE; else if (d === "w") rep = "\\p{L}\\p{N}_"; else if (d === "d") rep = "\\p{Nd}"; else rep = map[d]; }
+        out += rep; continue; }
+      if (d === "b") { out += "(?:(?<=[\\p{L}\\p{N}_])(?![\\p{L}\\p{N}_])|(?<![\\p{L}\\p{N}_])(?=[\\p{L}\\p{N}_]))"; continue; }
+      if (d === "A") { out += "^"; continue; } if (d === "Z") { out += "$"; continue; }
+      out += "\\" + d; continue; }
+    if (c === "[" && !inClass) { inClass = true; out += c; if (p[i + 1] === "^") { out += "^"; i++; } if (p[i + 1] === "]") { out += "\\]"; i++; } continue; }
+    if (c === "]" && inClass) { inClass = false; out += c; continue; }
+    if (c === "(" && p[i + 1] === "?" && p[i + 2] === "P" && p[i + 3] === "<") { out += "(?<"; i += 3; continue; }
+    out += c; }
+  return out; }
+function cpIndex(s){ // map utf16 offset -> code point offset
+  const map = new Map(); let cp = 0; let i = 0; for (const ch of s) { map.set(i, cp); i += ch.length; cp++; } map.set(i, cp); return map; }
+class PyMatch { constructor(m, s){ this.m = m; this.string = s; this.map = null; }
+  _cp(u){ if (!this.map) this.map = cpIndex(this.string); return this.map.get(u); }
+  group(g){ if (g === undefined) g = 0; const v = typeof g === "number" ? this.m[g] : (this.m.groups ? this.m.groups[g] : undefined); return v === undefined ? null : v; }
+  _span(g){ if (g === undefined) g = 0; if (typeof g === "number") { if (g === 0) return [this.m.index, this.m.index + this.m[0].length];
+      // numbered group: find via indices
+      const ind = this.m.indices ? this.m.indices[g] : undefined; return ind ? [ind[0], ind[1]] : [-1, -1]; }
+    const ind = this.m.indices && this.m.indices.groups ? this.m.indices.groups[g] : undefined; return ind ? [ind[0], ind[1]] : [-1, -1]; }
+  start(g){ const [a] = this._span(g); return a < 0 ? -1 : this._cp(a); }
+  end(g){ const [, b] = this._span(g); return b < 0 ? -1 : this._cp(b); } }
+class PyRegex { constructor(p, flags){ this.pattern = p; let f = "gud"; if (flags && flags.I) f += "i"; this.re = new RegExp(pyToJs(p), f); this.I = !!(flags && flags.I); }
+  _exec(s, pos){ this.re.lastIndex = pos; return this.re.exec(s); }
+  _u16(s, cp){ if (cp === undefined || cp === null) return 0; return CP(s).slice(0, cp).join("").length; }
+  search(s, pos){ let u = this._u16(s, pos || 0); const n = s.length;
+    while (u <= n) { const m = this._exec(s, u); if (m) return new PyMatch(m, s); if (u >= n) break; u += CP(s.slice(u))[0].length; }
+    return null; }
+  match(s, pos){ const u = this._u16(s, pos || 0); const r = new RegExp(pyToJs(this.pattern), "y" + (this.I ? "i" : "") + "ud"); r.lastIndex = u; const m = r.exec(s); return m ? new PyMatch(m, s) : null; }
+  fullmatch(s){ const m = this.match(s, 0); return m && m.m.index + m.m[0].length === s.length ? m : null; }
+  finditer(s){ const out = []; let u = 0; const n = s.length;
+    while (u <= n) { const m = this._exec(s, u); if (!m) break; out.push(new PyMatch(m, s));
+      let adv = m.index + m[0].length; if (m[0].length === 0) { if (adv >= n) { break; } adv += CP(s.slice(adv))[0].length; }
+      u = adv; }
+    return out; }
+  findall(s){ return this.finditer(s).map(m => m.m.length > 2 ? new PyTuple(...Array.from(m.m).slice(1).map(x => x === undefined ? null : x)) : (m.m.length === 2 ? (m.m[1] === undefined ? null : m.m[1]) : m.m[0])); }
+  sub(repl, s, count){ let res = ""; let last = 0; let k = 0; const matches = this.finditer(s);
+    for (const mm of matches) { if (count && k >= count) break; k++;
+      const a = mm.m.index, b = a + mm.m[0].length; res += s.slice(last, a);
+      res += typeof repl === "function" ? repl(mm) : expandRepl(repl, mm); last = b; }
+    res += s.slice(last); return res; }
+  split(s){ const out = []; let last = 0; for (const mm of this.finditer(s)) { out.push(s.slice(last, mm.m.index));
+      for (let g = 1; g < mm.m.length; g++) out.push(mm.m[g] === undefined ? null : mm.m[g]); last = mm.m.index + mm.m[0].length; } out.push(s.slice(last)); return out; } }
+function expandRepl(r, mm){ return r.replace(/\\(\d+)|\\g<(\w+)>/g, (_, a, b) => { const v = mm.group(a ? +a : b); return v === null ? "" : v; }); }
+const re = { compile: (p, flags) => new PyRegex(p, flags), I: { I: true }, UNICODE: { U: true },
+  escape(s){ return CP(s).map(c => /[A-Za-z0-9_]/.test(c) || c.charCodeAt(0) > 127 ? c : "\\" + c).join(""); },
+  sub(p, r, s, count, flags){ return new PyRegex(p, flags).sub(r, s, count); },
+  search(p, s){ return new PyRegex(p).search(s); }, match(p, s){ return new PyRegex(p).match(s); },
+  split(p, s){ return new PyRegex(p).split(s); }, finditer(p, s){ return new PyRegex(p).finditer(s); }, findall(p, s){ return new PyRegex(p).findall(s); }, fullmatch(p, s){ return new PyRegex(p).fullmatch(s); } };
+
+// ---- unicode categories (Cf ranges, inclusive) ----
+const CF_RANGES = [[0x00AD,0x00AD],[0x0600,0x0605],[0x061C,0x061C],[0x06DD,0x06DD],[0x070F,0x070F],[0x0890,0x0891],[0x08E2,0x08E2],[0x180E,0x180E],[0x200B,0x200F],[0x202A,0x202E],[0x2060,0x2064],[0x2066,0x206F],[0xFEFF,0xFEFF],[0xFFF9,0xFFFB],[0x110BD,0x110BD],[0x110CD,0x110CD],[0x13430,0x1343F],[0x1BCA0,0x1BCA3],[0x1D173,0x1D17A],[0xE0001,0xE0001],[0xE0020,0xE007F]];
+const unicodedata = { category(ch){ const c = ch.codePointAt(0); for (const [a, b] of CF_RANGES) if (c >= a && c <= b) return "Cf"; return "Cn"; } };
+
+// ---- operators and builtins ----
+function truth(x){ if (x === null || x === undefined || x === false) return false; if (x === true) return true;
+  if (typeof x === "string") return x.length > 0; if (typeof x === "number") return x !== 0;
+  if (Array.isArray(x)) return x.length > 0; if (x instanceof PyDict || x instanceof PySet) return x.size > 0;
+  if (x instanceof Decimal) return x.n !== 0n; return true; }
+function isNum(x){ return typeof x === "number" || typeof x === "boolean" || x instanceof Decimal; }
+function eq(a, b){ if (a === null || a === undefined) return b === null || b === undefined; if (b === null || b === undefined) return false;
+  if (isNum(a) && isNum(b)) { if (a instanceof Decimal || b instanceof Decimal) return new Decimal(a).cmp(new Decimal(b)) === 0; return Number(a) === Number(b); }
+  if (typeof a === "string" || typeof b === "string") return a === b;
+  if (Array.isArray(a) && Array.isArray(b)) { if (a.length !== b.length) return false; return a.every((x, i) => eq(x, b[i])); }
+  if (a instanceof PyDate && b instanceof PyDate) return a.cmp(b) === 0;
+  if (a instanceof PyDict && b instanceof PyDict) { if (a.size !== b.size) return false; for (const [k, v] of a.m.values()) { if (!b.has(k) || !eq(v, b.get(k))) return false; } return true; }
+  return a === b; }
+function cmpv(a, b){ if (a instanceof Decimal || b instanceof Decimal) return new Decimal(a).cmp(new Decimal(b));
+  if (a instanceof PyDate) return a.cmp(b); if (typeof a === "string") return a < b ? -1 : a > b ? 1 : 0;
+  if (Array.isArray(a)) { for (let i = 0; i < Math.min(a.length, b.length); i++) { const c = cmpv(a[i], b[i]); if (c) return c; } return a.length - b.length; }
+  return a < b ? -1 : a > b ? 1 : 0; }
+function add(a, b){ if (typeof a === "string") return a + b; if (Array.isArray(a)) { const r = a.concat(b); return a instanceof PyTuple ? PyTuple.from(r) : r; }
+  if (a instanceof PyDate && b instanceof PyDelta) return a.addDays(b.days); if (a instanceof PyDelta && b instanceof PyDate) return b.addDays(a.days);
+  if (a instanceof Decimal || b instanceof Decimal) return new Decimal(a).add(new Decimal(b)); return a + b; }
+function sub(a, b){ if (a instanceof PyDate && b instanceof PyDelta) return a.addDays(-b.days); if (a instanceof PyDate && b instanceof PyDate) return new PyDelta(a.cmp(b));
+  if (a instanceof Decimal || b instanceof Decimal) return new Decimal(a).sub(new Decimal(b)); if (a instanceof PySet) { const r = new PySet(); for (const x of a) if (!b.has(x)) r.add(x); return r; } return a - b; }
+function mul(a, b){ if (typeof a === "string" || typeof b === "string") { const s = typeof a === "string" ? a : b; const n = typeof a === "string" ? b : a; return n > 0 ? s.repeat(n) : ""; }
+  if (Array.isArray(a) || Array.isArray(b)) { const arr = Array.isArray(a) ? a : b; const n = Array.isArray(a) ? b : a; let r = []; for (let i = 0; i < n; i++) r = r.concat(arr); return r; }
+  if (a instanceof Decimal || b instanceof Decimal) return new Decimal(a).mul(new Decimal(b)); return a * b; }
+function div(a, b){ if (a instanceof Decimal || b instanceof Decimal) return new Decimal(a).div(new Decimal(b)); return a / b; }
+function floordiv(a, b){ return Math.floor(a / b); }
+function mod(a, b){ return ((a % b) + b) % b; }
+function neg(a){ return a instanceof Decimal ? a.neg() : -a; }
+function contains(x, c){ if (typeof c === "string") return c.includes(x); if (Array.isArray(c)) return c.some(y => eq(y, x));
+  if (c instanceof PyDict) return c.has(x); if (c instanceof PySet) return c.has(x); return false; }
+function len(x){ if (typeof x === "string") return CP(x).length; if (Array.isArray(x)) return x.length; if (x instanceof PyDict || x instanceof PySet) return x.size; throw new Error("len"); }
+function getitem(o, k){ if (typeof o === "string") { const a = CP(o); const i = idx(k, a.length); if (i < 0 || i >= a.length) throw new Error("IndexError"); return a[i]; }
+  if (Array.isArray(o)) { const i = idx(k, o.length); if (i < 0 || i >= o.length) throw new Error("IndexError"); return o[i]; }
+  if (o instanceof PyDict) { if (!o.has(k)) { const e = new Error("KeyError"); e.pytype = "KeyError"; throw e; } return o.get(k); } throw new Error("getitem"); }
+function slice(o, a, b, st){ if (st !== undefined && st !== null && st !== 1) { if (st === -1 && (a === null || a === undefined) && (b === null || b === undefined)) { if (typeof o === "string") return CP(o).reverse().join(""); return o.slice().reverse(); } throw new Error("slice step"); }
+  if (typeof o === "string") { const arr = CP(o); return arr.slice(idx(a, arr.length), idx(b, arr.length)).join(""); }
+  const r = o.slice(idx(a, o.length), idx(b, o.length)); return o instanceof PyTuple ? PyTuple.from(r) : r; }
+function setitem(o, k, v){ if (Array.isArray(o)) { o[idx(k, o.length)] = v; return; } if (o instanceof PyDict) { o.set(k, v); return; } throw new Error("setitem"); }
+function delitem(o, k){ if (o instanceof PyDict) { o.del(k); return; } throw new Error("delitem"); }
+function iter(x){ if (typeof x === "string") return CP(x); if (Array.isArray(x)) return x; if (x instanceof PyDict) return x.keys(); return Array.from(x); }
+function str(x){ if (x === null || x === undefined) return "None"; if (x === true) return "True"; if (x === false) return "False"; if (x instanceof PyDate) return x.isoformat(); return String(x); }
+function int_(x){ if (typeof x === "string") { const t = x.trim(); if (!/^[+-]?\d+$/.test(t)) { const e = new Error("ValueError"); e.pytype = "ValueError"; throw e; } return parseInt(t, 10); } if (x instanceof Decimal) return Number(x.n / 10n ** BigInt(x.s)); return Math.trunc(x); }
+function bool_(x){ return truth(x); }
+function abs_(x){ return x instanceof Decimal ? (x.n < 0n ? x.neg() : x) : Math.abs(x); }
+function fmt(x, spec){ if (!spec) return str(x); if (spec === "f") { const d = x instanceof Decimal ? x : new Decimal(x); return d.toString(); } const m = /^\.(\d+)f$/.exec(spec); if (m) { const k = +m[1]; if (x instanceof Decimal) return x.toFixed(k); return Number(x).toFixed(k); } throw new Error("format spec " + spec); }
+function pyformat(s, kw){ return s.replace(/\{\{|\}\}|\{(\w+)\}/g, (m, k) => m === "{{" ? "{" : m === "}}" ? "}" : str(kw[k])); }
+function sorted_(it, key){ const a = Array.from(iter(it)); const keyed = a.map((x, i) => [key ? key(x) : x, i, x]);
+  keyed.sort((p, q) => cmpv(p[0], q[0]) || p[1] - q[1]); return keyed.map(p => p[2]); }
+function min_(...a){ const arr = a.length === 1 ? Array.from(iter(a[0])) : a; return arr.reduce((m, x) => cmpv(x, m) < 0 ? x : m); }
+function max_(...a){ const arr = a.length === 1 ? Array.from(iter(a[0])) : a; return arr.reduce((m, x) => cmpv(x, m) > 0 ? x : m); }
+function sum_(it, start){ let s = start === undefined ? 0 : start; for (const x of iter(it)) s = add(s, x); return s; }
+function any_(it){ for (const x of iter(it)) if (truth(x)) return true; return false; }
+function all_(it){ for (const x of iter(it)) if (!truth(x)) return false; return true; }
+function enumerate_(it){ return Array.from(iter(it), (x, i) => new PyTuple(i, x)); }
+function reversed_(it){ return Array.from(iter(it)).reverse(); }
+function zip_(...its){ const a = its.map(iter); const n = Math.min(...a.map(x => x.length)); const out = []; for (let i = 0; i < n; i++) out.push(new PyTuple(...a.map(x => x[i]))); return out; }
+function range_(...a){ let s = 0, e = 0, st = 1; if (a.length === 1) e = a[0]; else { s = a[0]; e = a[1]; if (a.length > 2) st = a[2]; } const out = []; if (st > 0) for (let i = s; i < e; i += st) out.push(i); else for (let i = s; i > e; i += st) out.push(i); return out; }
+function list_(it){ return it === undefined ? [] : Array.from(iter(it)); }
+function tuple_(it){ return PyTuple.from(iter(it)); }
+function set_(it){ return it === undefined ? new PySet() : new PySet(iter(it)); }
+function dict_(it){ return new PyDict(); }
+function next_(it){ const a = Array.isArray(it) ? it : Array.from(it); return a[0]; }
+function isinstance_(x, t){ const ts = Array.isArray(t) ? t : [t]; return ts.some(tt => x instanceof tt); }
+function getattr_(o, name, d){ return o[name] !== undefined ? o[name] : d; }
+
+// string methods
+const S = {
+  strip(s, chars){ return stripGen(s, chars, true, true); }, lstrip(s, chars){ return stripGen(s, chars, true, false); }, rstrip(s, chars){ return stripGen(s, chars, false, true); },
+  startswith(s, p){ const ps = Array.isArray(p) ? p : [p]; return ps.some(x => s.startsWith(x)); },
+  endswith(s, p){ const ps = Array.isArray(p) ? p : [p]; return ps.some(x => s.endsWith(x)); },
+  isdigit(s){ return s.length > 0 && /^\p{Nd}+$/u.test(s); },
+  isspace(s){ return s.length > 0 && new RegExp("^[" + PY_SPACE + "]+$", "u").test(s); },
+  lower(s){ return s.toLowerCase(); }, upper(s){ return s.toUpperCase(); },
+  replace(s, a, b){ return a === "" ? s : s.split(a).join(b); },
+  split(s, sep){ if (sep === undefined || sep === null) return s.split(new RegExp("[" + PY_SPACE + "]+", "u")).filter(x => x !== ""); return s.split(sep); },
+  join(s, it){ return Array.from(iter(it)).join(s); },
+  find(s, sub){ const i = s.indexOf(sub); return i < 0 ? -1 : CP(s.slice(0, i)).length; },
+  rfind(s, sub){ const i = s.lastIndexOf(sub); return i < 0 ? -1 : CP(s.slice(0, i)).length; },
+  count(s, sub){ return sub === "" ? len(s) + 1 : s.split(sub).length - 1; },
+  format(s, kw){ return pyformat(s, kw); },
+};
+function stripGen(s, chars, left, right){ const a = CP(s); const isStrip = chars === undefined || chars === null ? c => S.isspace(c) : c => chars.includes(c);
+  let i = 0, j = a.length; if (left) while (i < j && isStrip(a[i])) i++; if (right) while (j > i && isStrip(a[j - 1])) j--; return a.slice(i, j).join(""); }
+const L = { append(a, x){ a.push(x); }, extend(a, it){ for (const x of iter(it)) a.push(x); }, sort(a, key){ const r = sorted_(a, key); a.splice(0, a.length, ...r); },
+  remove(a, x){ const i = a.findIndex(y => eq(y, x)); if (i >= 0) a.splice(i, 1); } };
+
+function callm(o, m, args, kw){
+  if (m === "translate") { const map = new Map(); for (const [k, v] of args[0].items()) map.set(k, v); return CP(o).map(c => map.has(c.codePointAt(0)) ? map.get(c.codePointAt(0)) : c).join(""); }
+  if (typeof o === "string" && m === "format") return pyformat(o, kw || {});
+  if (typeof o === "string" && S[m]) return S[m](o, ...args);
+  if (Array.isArray(o) && L[m]) return L[m](o, ...args);
+  if (o instanceof PyDict && o[m]) { if (m === "get") return o.get(args[0], args.length > 1 ? args[1] : undefined); return o[m](...args); }
+  if (o instanceof PySet && m === "add") return o.add(args[0]);
+  if (m === "sort" && Array.isArray(o)) return L.sort(o, kw.key);
+  throw new Error("no method " + m + " on " + typeof o);
+}
+
+function fromkeys(it){ const d = new PyDict(); for (const k of iter(it)) d.set(k, null); return d; }
+function ord(ch){ return ch.codePointAt(0); }
+function chr(n){ return String.fromCodePoint(n); }
+function any_(it){ for (const x of iter(it)) if (truth(x)) return true; return false; }
+
+const all = all_;
+
+// ---- generated from agentverse_paste.py ----
+let LEDGER_HEADER = "| 日期 | 类型 | 金额(¥) | 分类 | 说明 |\n|---|---|---:|---|---|\n";
+let QUERY_WORDS = PyTuple.from(["还剩多少", "剩多少钱", "余额多少", "还有多少", "花了多少", "已花多少", "支出了多少", "日均多少", "查账", "汇总"]);
+let CATEGORY_KEYWORDS = pydict([["餐饮", PyTuple.from(["早饭", "早餐", "午饭", "午餐", "晚饭", "晚餐", "夜宵", "零食", "奶茶", "咖啡", "饮料", "吃饭", "外卖", "餐费"])], ["交通", PyTuple.from(["打车", "滴滴", "地铁", "公交", "出租车", "高铁", "火车票", "车费"])], ["通讯", PyTuple.from(["话费", "流量", "宽带", "手机费"])], ["订阅", PyTuple.from(["订阅", "会员", "模型", "谷歌模型", "openai", "chatgpt", "claude", "netflix", "spotify", "网盘"])], ["学习", PyTuple.from(["买书", "书籍", "教材", "课程", "学费", "培训"])], ["生活", PyTuple.from(["理发", "剪头发", "日用品", "洗衣", "房租", "水费", "电费"])]]);
+let TRIGGERS = sorted_((() => { const _c0 = new PySet(); for (const words of iter(callm(CATEGORY_KEYWORDS, "values", [], {}))) {  for (const word of iter(words)) {  _c0.add(word); } } return _c0; })(), len);
+let AMOUNT_PATTERN = "(?P<amount>\\d+(?:\\.\\d{1,2})?)";
+let TRIGGER_PATTERN = callm("|", "join", [(() => { const _c0 = []; for (const word of iter(TRIGGERS)) {  _c0.push(re.escape(word)); } return _c0; })()], {});
+let EXPENSE_RE = re.compile(("(?P<keyword>" + fmt(TRIGGER_PATTERN, "") + ")(?P<middle>[^\\d，,。；;]{0,12}?)" + fmt(AMOUNT_PATTERN, "")), null);
+let LOCAL_TZ = null;
+function local_today() {
+  return dt.datetime.now().date();
+}
+function parse_date(value) {
+  if (truth(isinstance_(value, PyDate))) {
+    return value;
   }
-  let recorded=[];
-  const aa=text.match(/我付了\s*(\d+(?:\.\d{1,2})?)/);
-  const refund=text.match(/退款\D{0,6}?(\d+(?:\.\d{1,2})?)/);
-  const income=text.match(/(?:生活费|收入)\D{0,8}?(\d+(?:\.\d{1,2})?)/);
-  if(/AA/i.test(text)&&aa)recorded=[{type:'支出',amount:+aa[1],category:'餐饮',note:text}];
-  else if(refund)recorded=[{type:'退款',amount:+refund[1],category:'餐饮',note:text}];
-  else if(income)recorded=[{type:'收入',amount:+income[1],category:'生活费',note:text}];
-  else{
-    for(const [cat,words] of Object.entries(KEYWORDS))
-      for(const w of words){
-        const re=new RegExp(w+'[^\\d，,。；;]{0,12}?(\\d+(?:\\.\\d{1,2})?)','g');
-        let m; while((m=re.exec(text)))recorded.push({type:'支出',amount:+m[1],category:cat,note:text});
+  return dt.datetime.strptime(value, "%Y-%m-%d").date();
+}
+function resolve_entry_date(text, today) {
+  let full_date;
+  let month_day;
+  today = parse_date(today);
+  if (truth((contains("前天", text)))) {
+    return sub(today, new PyDelta(2));
+  }
+  if (truth((contains("昨天", text)))) {
+    return sub(today, new PyDelta(1));
+  }
+  if (truth((contains("明天", text)))) {
+    return add(today, new PyDelta(1));
+  }
+  full_date = re.search("(\\d{4})[年/-](\\d{1,2})[月/-](\\d{1,2})日?", text);
+  if (truth(full_date)) {
+    try {
+      return new PyDate(int_(full_date.group(1)), int_(full_date.group(2)), int_(full_date.group(3)));
+    } catch (_ex) {
+      if (_ex.pytype === "ValueError" || _ex instanceof ValueError) {
       }
+      else throw _ex;
+    }
   }
-  if(!recorded.length){add('没识别到金额，未记账。试试「晚饭18」。','bot');return;}
-  entries=entries.concat(recorded);
-  const s=summary();
-  add(recorded.map(e=>`已记录：${e.type} ¥${e.amount} ${e.category}｜${e.note}`).join('\n')
-      +(s?`\n剩余 ¥${s.balance.toFixed(2)}。`:''),'bot');
+  month_day = re.search("(\\d{1,2})月(\\d{1,2})日?", text);
+  if (truth(month_day)) {
+    try {
+      return new PyDate(today.year, int_(month_day.group(1)), int_(month_day.group(2)));
+    } catch (_ex) {
+      if (_ex.pytype === "ValueError" || _ex instanceof ValueError) {
+      }
+      else throw _ex;
+    }
+  }
+  return today;
 }
-const demos=['生活费3000到了','买零食12.53晚饭18','退款20，昨天买的零食退了','和室友AA晚饭60，我付了30','还剩多少'];
+function decimal_amount(value) {
+  let amount;
+  if (truth(isinstance_(value, bool_))) {
+    { const _e = new Error("金额不能是布尔值"); _e.pytype = "InvalidOperation"; _e.pyargs = ["金额不能是布尔值"]; throw _e; }
+  }
+  amount = new Decimal(callm(str(value), "strip", [], {}));
+  if (truth((!truth(amount.is_finite())))) {
+    { const _e = new Error("金额必须是有限数字"); _e.pytype = "InvalidOperation"; _e.pyargs = ["金额必须是有限数字"]; throw _e; }
+  }
+  if (truth((cmpv(amount, 0) < 0))) {
+    { const _e = new Error("金额不能为负数"); _e.pytype = "ValueError"; _e.pyargs = ["金额不能为负数"]; throw _e; }
+  }
+  return amount.quantize(new Decimal("0.01"));
+}
+function amount_text(value) {
+  let amount;
+  amount = decimal_amount(value);
+  return ((_t1) => truth(_t1) ? _t1 : "0")(callm(callm(fmt(amount, "f"), "rstrip", ["0"], {}), "rstrip", ["."], {}));
+}
+function classify(text) {
+  let category;
+  let keyword;
+  let keywords;
+  let lowered;
+  lowered = callm(text, "lower", [], {});
+  for ([category, keywords] of iter(callm(CATEGORY_KEYWORDS, "items", [], {}))) {
+    if (truth(any_((() => { const _c1 = []; for (const keyword of iter(keywords)) {  _c1.push((contains(callm(keyword, "lower", [], {}), lowered))); } return _c1; })()))) {
+      return category;
+    }
+  }
+  if (truth((contains("生活费", lowered)))) {
+    return "生活费";
+  }
+  return "其他";
+}
+function clean_note(text) {
+  let note;
+  note = callm(re.sub("\\s+", " ", text, 0, null), "strip", [" ，,。；;"], {});
+  return ((_t2) => truth(_t2) ? _t2 : "未备注")(note);
+}
+function make_entry(date_value, entry_type, amount, category, note) {
+  return pydict([["date", parse_date(date_value).isoformat()], ["type", entry_type], ["amount", amount_text(amount)], ["category", ((_t3) => truth(_t3) ? _t3 : "其他")(category)], ["note", clean_note(note)]]);
+}
+class ParseProblem extends Error { constructor(reason) { super(reason); this.pytype = "ParseProblem"; this.reason = reason; } }
+let MAX_AMOUNT = new Decimal("1000000");
+let MAX_MESSAGE_CHARS = 2000;
+let MAX_ENTRIES_PER_MESSAGE = 20;
+let CLAUSE_SPLIT_RE = re.compile("[，,、。；;！!？?\\n\\r]+", null);
+let NO_SPEND_RE = re.compile("(没花钱|没有花钱|没消费|零支出|没花|没有花|未花钱|没买)", null);
+let DELETE_RE = re.compile("(删除|删掉|撤销|取消|撤回)", null);
+let FOREIGN_RE = re.compile("([$€£＄﹩]\\s*\\d|\\d\\s*[$€£＄﹩]|\\d\\s*(美元|美金|日元|日圆|欧元|英镑|港币|港元|韩元|USD|JPY|EUR|GBP|HKD|KRW)|(美元|美金|日元|欧元|英镑|港币|USD|JPY|EUR)\\s*\\d|\\d\\s*刀(?![片具子锋鋒口刃柄架]))", re.I);
+let NOT_RECEIVED_RE = re.compile("(没|没有|未|尚未)(有)?(到账|到帐|到|收到|收|发|发放|下来|打来|转入)|(退款|退钱|钱)?(还没|没有|没|未)(退成|退回|退到|退)", null);
+let NOT_RECEIVED_FOLLOW_RE = re.compile("^(但是|但|不过|可是)?(还没|还没有|没|没有|未|尚未)(有)?(到账|到帐|到|收到|收|发|发放|下来|打来|转入|退成|退回|退到|退)了?[。！!]?$", null);
+let NOT_RECEIVED_MESSAGE = "「{clause}」像是说这笔钱还没有到账或没有退回，未记账。如果已经到账，请去掉否定说法再发一次。";
+let _TOTAL_FILLER = "今天|今日|昨天|昨日|前天|大前天|一共|总共|合计|总计|共计|共|全部|一起|花了|花费|花|消费了|消费|支出了|支出|支付了|支付|付了|用了|差不多|大概|大约|约|人民币|块钱|元|块|¥|￥";
+let GENERIC_TOTAL_RE = re.compile(add(add(add(add("^[\\s，,]*(?:(?:", _TOTAL_FILLER), ")|[\\d.]+|\\s)*(?:花了|花费|花|消费了|消费|支出了|支出|支付了|支付|付了|用了|一共|总共|合计|总计|共计|共)(?:(?:"), _TOTAL_FILLER), ")|[\\d.]+|\\s)*$"), null);
+let BREAKDOWN_RE = re.compile("^(其中|包括|包含|内含)", null);
+let DOUBLE_COUNT_MESSAGE = "「{clause}」像是在说合计或其中的一部分，和同一条消息里的其他记录一起记会重复计算，未记账。请只发合计，或只发每一笔明细。";
+let FULL_DATE_RE = re.compile("(\\d{4})\\s*[年/.\\-]\\s*(\\d{1,2})\\s*[月/.\\-]\\s*(\\d{1,2})\\s*[日号]?", null);
+let MONTH_DAY_RE = re.compile("(?<!\\d)(\\d{1,2})\\s*月\\s*(\\d{1,2})\\s*[日号]?", null);
+let QUANTITY_RE = re.compile("(?<!\\d)\\d+(?:\\.\\d+)?\\s*(杯|个|份|瓶|碗|件|张|本(?!月|周|週|人|次|年|学期)|袋|盒|斤|公斤|克|人(?!民币|民幣)|次|位|只|条|双|台|部|节|颗|串|支(?!出|付)|包(?!子|车|括)|箱|罐|桶)", null);
+let NUMBER_RE = re.compile("\\d+(?:[.,]\\d+)*", null);
+let CN_NUMBER_RE = re.compile("[零〇一二两三四五六七八九十百千万亿]+\\s*(元|块|千|万)|\\d\\s*[千万亿]|(?<!\\d)[千万]\\s*\\d", null);
+let SPEND_VERB_RE = re.compile("(买|花|付|消费|支出|购|充|交|订|用了|用掉|用完|用出去)", null);
+let ARRIVAL_RE = re.compile("(到了|到账|入账|收到|发了|打来|转入|到帐)", null);
+let INCOME_WORD_RE = re.compile("(生活费|收入|工资|奖金|到账|入账|到了|奖学金|兼职)", null);
+let REFUND_WORD_RE = re.compile("(退款|退了|退回|退钱)", null);
+let REFUND_NEG_RE = re.compile("(不需要|不用|不要|没有|没|未|不是|无需|别)(退款|退)", null);
+let AA_SHARE_RE = re.compile("(?:我付了|我出了|我支付了|我那份|我的那份|我分摊)\\s*(\\d+(?:\\.\\d+)?)?", null);
+let PURCHASE_RE = re.compile("(买|花了|花|支付|付了|消费|支出|充|交了|用了|用掉|用完|用出去)", null);
+let FUTURE_WORD_RE = re.compile("(明天|明日|后天|明晚|明早|明儿|下(?:个)?(?:周|星期|礼拜)|下周|下月|下(?:个)?月|明年|后年|下半年|下学期)", null);
+let FUTURE_DATE_MESSAGE = "这是未来的日期，暂不支持预记账，未记账。";
+let CN_DIGITS = "零〇○一二两兩三四五六七八九";
+let CN_UNITS = "十拾百佰千仟万萬亿億";
+let CN_FORMAL = "壹贰貳叁參肆伍陆陸柒柒捌玖拾佰仟";
+let CN_NUMERAL_CHARS = add(add(CN_DIGITS, CN_UNITS), "廿卅卌壹贰貳叁參肆伍陆陸柒捌玖");
+let CN_QUANTITY_UNITS = "杯个個份瓶碗件张張本袋盒斤公斤克人次位只隻条條双雙台部节節颗顆串支包箱罐桶块塊元";
+function _spaced(word) {
+  let c;
+  return callm("\\s*", "join", [(() => { const _c3 = []; for (const c of iter(word)) {  _c3.push(re.escape(c)); } return _c3; })()], {});
+}
+let _NOT_WEEKDAY_TAIL = "(?!(?<=一)\\s*(?:共|起|样|樣|直|般|下|些|致|定|边|邊|切|向|路|同))(?!(?<=天)\\s*(?:气|氣|冷|热|熱|黑|亮|晴|阴|陰))";
+let _REL_WEEK_RE = re.compile(add(add(add(add(add(add(add(add("(?P<prefix>", callm("|", "join", [(() => { const _c3 = []; for (const w of iter(PyTuple.from(["下下", "下次", "下", "次", "来", "來", "这个", "這個", "本", "这", "這", "上上", "上"]))) {  _c3.push(_spaced(w)); } return _c3; })()], {})), ")\\s*(?:[个個]\\s*)?"), "(?:"), callm("|", "join", [(() => { const _c3 = []; for (const w of iter(PyTuple.from(["星期", "礼拜", "禮拜", "周", "週"]))) {  _c3.push(_spaced(w)); } return _c3; })()], {})), ")"), "(?:\\s*(?:(?P<day>[一二三四五六日天末])|"), "(?P<num>[1-7])(?![\\d.])(?!\\s*(?:元|块|塊|毛|角|分|杯|个|份|瓶))))?"), _NOT_WEEKDAY_TAIL), null);
+let _WEEKDAY_NUM = pydict([["一", 0], ["二", 1], ["三", 2], ["四", 3], ["五", 4], ["六", 5], ["日", 6], ["天", 6], ["末", 5], ["1", 0], ["2", 1], ["3", 2], ["4", 3], ["5", 4], ["6", 5], ["7", 6]]);
+function _relative_weekdays(text, today) {
+  let before;
+  let day;
+  let day_num;
+  let m;
+  let monday;
+  let offset;
+  let out;
+  let prefix;
+  let value;
+  out = [];
+  for (m of iter(_REL_WEEK_RE.finditer(text))) {
+    prefix = re.sub("\\s+", "", m.group("prefix"), 0, null);
+    before = callm(slice(text, null, m.start(), null), "rstrip", [], {});
+    if (truth(((_t4) => truth(_t4) ? callm(before, "endswith", ["上"], {}) : _t4)((eq(prefix, "次"))))) {
+      continue;
+    }
+    day = ((_t5) => truth(_t5) ? _t5 : m.group("num"))(m.group("day"));
+    if (truth((contains(prefix, PyTuple.from(["下下", "下次", "下", "次", "来", "來"]))))) {
+      offset = (truth((eq(prefix, "下下"))) ? 2 : 1);
+    } else {
+      if (truth((contains(prefix, PyTuple.from(["上上", "上"]))))) {
+        offset = (truth((eq(prefix, "上上"))) ? neg(2) : neg(1));
+      } else {
+        offset = 0;
+      }
+    }
+    if (truth(((day === null)))) {
+      if (truth((cmpv(offset, 0) > 0))) {
+        callm(out, "append", [PyTuple.from([m, null, true])], {});
+      }
+      continue;
+    }
+    monday = sub(today, new PyDelta(today.weekday()));
+    day_num = (truth((eq(day, "末"))) ? 5 : getitem(_WEEKDAY_NUM, day));
+    value = add(monday, new PyDelta(add(mul(offset, 7), day_num)));
+    callm(out, "append", [PyTuple.from([m, value, ((_t6) => truth(_t6) ? _t6 : (cmpv(value, today) > 0))((cmpv(offset, 0) > 0))])], {});
+  }
+  return out;
+}
+let _BARE_WEEK_RE = re.compile(add(add(add(add("(?:", callm("|", "join", [(() => { const _c6 = []; for (const w of iter(PyTuple.from(["星期", "礼拜", "禮拜", "周", "週"]))) {  _c6.push(_spaced(w)); } return _c6; })()], {})), ")"), "\\s*(?P<day>[一二三四五六日天末])"), _NOT_WEEKDAY_TAIL), null);
+function _bare_weekdays(text, today) {
+  let after;
+  let before;
+  let day;
+  let m;
+  let monday;
+  let out;
+  let prefixed;
+  let q;
+  let value;
+  out = [];
+  prefixed = list_(_REL_WEEK_RE.finditer(text));
+  for (m of iter(_BARE_WEEK_RE.finditer(text))) {
+    if (truth(any_((() => { const _c6 = []; for (const q of iter(prefixed)) {  _c6.push(((_t7) => truth(_t7) ? (cmpv(q.start(), m.end()) < 0) : _t7)((cmpv(m.start(), q.end()) < 0))); } return _c6; })()))) {
+      continue;
+    }
+    before = callm(slice(text, null, m.start(), null), "rstrip", [], {});
+    after = slice(text, m.end(), null, null);
+    day = m.group("day");
+    if (truth(callm(before, "endswith", [PyTuple.from(["每", "每逢", "逢", "上次", "上一次"])], {}))) {
+      continue;
+    }
+    if (truth(callm(before, "endswith", [PyTuple.from(["周", "週"])], {}))) {
+      continue;
+    }
+    if (truth(callm(after, "startswith", [PyTuple.from(["刊", "刊费"])], {}))) {
+      continue;
+    }
+    if (truth(((_t8) => truth(_t8) ? callm(after, "startswith", [PyTuple.from(["用品", "常", "记", "记本"])], {}) : _t8)((eq(day, "日"))))) {
+      continue;
+    }
+    if (truth(((_t9) => truth(_t9) ? callm(after, "startswith", ["圈"], {}) : _t9)((eq(day, "一"))))) {
+      continue;
+    }
+    if (truth((eq(day, "末")))) {
+      if (truth(callm(callm(after, "lstrip", [], {}), "startswith", [PyTuple.from(["愉快", "快乐", "快樂", "版", "刊"])], {}))) {
+        continue;
+      }
+      if (truth(callm(before, "endswith", [PyTuple.from(["每个", "每個", "每逢个"])], {}))) {
+        continue;
+      }
+    }
+    if (truth(((_t10) => truth(_t10) ? _t10 : re.search("\\d\\s*[个個]\\s*$", before))(re.search("[一二两兩三四五六七八九十百几幾半]\\s*(?:[个個]\\s*)?$", before)))) {
+      continue;
+    }
+    if (truth(((_t11) => truth(_t11) ? re.match("\\s*(?:天|次|顿|頓)", after) : _t11)(callm(slice(before, neg(1), null, null), "isdigit", [], {})))) {
+      continue;
+    }
+    monday = sub(today, new PyDelta(today.weekday()));
+    value = add(monday, new PyDelta(getitem(_WEEKDAY_NUM, day)));
+    callm(out, "append", [PyTuple.from([m, value, (cmpv(value, today) > 0)])], {});
+  }
+  return out;
+}
+function _all_weekdays(text, today) {
+  let found;
+  found = add(_relative_weekdays(text, today), _bare_weekdays(text, today));
+  return sorted_(found, ((item) => getitem(item, 0).start()));
+}
+let _TN = "(?:\\d+(?:\\.\\d+)?|[零〇一二两兩三四五六七八九十百]+)";
+let _TCN_OR_AR = "(?:\\d{1,2}|[零〇一二两兩三四五六七八九十]+)";
+let _NOT_MONEY = "(?!\\s*(?:元|块|塊|毛|角|圆|钱|錢))";
+let _FEN_TIME = "(?:分钟|分鐘|分(?!之|钱|錢))";
+let TIME_RE = re.compile(add(add(add(add(add(add(add(add(add(add(add(add(add(add(add(add(add(add(add(add(add(add(add(add(add(add(add(add(add(add(add("(?<![\\d.])(?:(?:", _TN), ")\\s*(?:[个個]\\s*)?半?|半)\\s*(?:小时|小時|钟头|鐘頭)"), "(?:\\s*半(?![天个])|"), _TN), "\\s*"), _FEN_TIME), "|\\s*"), _TN), "\\s*(?:分钟|分鐘))?"), "(?:"), _TN), "\\s*(?:秒钟|秒鐘|秒))?"), "|(?<![\\d.])(?:"), _TN), "|半)\\s*(?:分钟|分鐘|秒钟|秒鐘|秒|刻钟|刻鐘)"), "|(?<![\\d.])\\d{1,2}\\s*[:：]\\s*\\d{2}(?![\\d.])(?:\\s*[:：]\\s*\\d{2}(?![\\d.]))?(?P<colon>)"), "|(?<![\\d.])(?:"), _TN), "|半)\\s*(?:点|點|时|時)(?!菜|餐)"), "(?:钟|鐘)?(?:整)?"), "(?:半(?![天个月])|[一二三123]\\s*刻"), "|"), _TCN_OR_AR), "(?![\\d.])\\s*"), _FEN_TIME), "|(?P<bare>\\s*\\d{1,2}(?![\\d.])"), _NOT_MONEY), "(?!\\s*(?:杯|个|份|瓶|碗|件|张|本|袋|盒|斤|人|次))))?"), "(?:\\s*"), _TN), "\\s*(?:秒钟|秒鐘|秒))?"), null);
+function _normalize_width(text) {
+  let i;
+  let table;
+  table = (() => { const _c12 = new PyDict(); for (const i of iter(range_(10))) {  _c12.set(add(ord("０"), i), str(i)); } return _c12; })();
+  callm(table, "update", [pydict([[ord("．"), "."], [ord("，"), "，"], [ord("￥"), "￥"]])], {});
+  text = re.sub("(?<=\\d)．(?=\\d)", ".", text, 0, null);
+  text = re.sub("．(?=\\d)", ".", text, 0, null);
+  return callm(text, "translate", [table], {});
+}
+function _money_decimal(value) {
+  let text;
+  text = fmt(value, "f");
+  if (truth((contains(".", text)))) {
+    text = callm(callm(text, "rstrip", ["0"], {}), "rstrip", ["."], {});
+  }
+  return ((_t13) => truth(_t13) ? _t13 : "0")(text);
+}
+let _NON_MONEY_TIME_RE = TIME_RE;
+function _convert_money_segment(text) {
+  let bare;
+  let end;
+  let fen;
+  let half;
+  let i;
+  let j;
+  let jiao;
+  let jiao_word;
+  let m;
+  let num;
+  let out;
+  let pos;
+  let quantity_follow;
+  let start_re;
+  let total;
+  let value;
+  let yuan;
+  num = "\\d+(?:\\.\\d+)?";
+  quantity_follow = add(add("(?![\\d.．])(?!\\s*(?:[", CN_QUANTITY_UNITS), "]|毛|角|分|千|万|亿|号|日|月|年|点|时|%))");
+  out = [];
+  pos = 0;
+  start_re = re.compile(add("(?<![\\d.,])", num), null);
+  function take(pattern, index) {
+    return re.compile(pattern, null).match(text, index);
+  }
+  while (truth((cmpv(pos, len(text)) < 0))) {
+    m = start_re.search(text, pos);
+    if (truth((!truth(m)))) {
+      callm(out, "append", [slice(text, pos, null, null)], {});
+      break;
+    }
+    callm(out, "append", [slice(text, pos, m.start(), null)], {});
+    i = m.end();
+    value = new Decimal(m.group(0));
+    end = null;
+    total = value;
+    function add_fen(index, total_value, allow_bare) {
+      let bare;
+      let fen;
+      fen = take(add(add("\\s*(?:零|〇)?\\s*(", num), ")\\s*分(?![钟鐘之])(?!\\s*(?![钱錢])[\\u4e00-\\u9fff])"), index);
+      if (truth(((_t14) => truth(_t14) ? (!truth(callm(callm(fen.group(0), "lstrip", [], {}), "startswith", ["分"], {}))) : _t14)(fen))) {
+        return PyTuple.from([add(total_value, div(new Decimal(fen.group(1)), 100)), fen.end()]);
+      }
+      if (truth(allow_bare)) {
+        bare = take(add("(\\d)", quantity_follow), index);
+        if (truth(bare)) {
+          return PyTuple.from([add(total_value, div(new Decimal(bare.group(1)), 100)), bare.end()]);
+        }
+      }
+      return PyTuple.from([total_value, index]);
+    }
+    yuan = take("\\s*(?:元|块|塊)(?:钱|錢)?(?!旦)", i);
+    jiao_word = add(add("\\s*(", num), ")\\s*(?:毛|角)(?!\\s*(?![钱錢])[\\u4e00-\\u9fff])");
+    if (truth(yuan)) {
+      j = yuan.end();
+      half = take("\\s*半", j);
+      jiao = take(jiao_word, j);
+      if (truth(half)) {
+        total = add(value, new Decimal("0.5"));
+        end = half.end();
+      } else {
+        if (truth(jiao)) {
+          total = add(value, div(new Decimal(jiao.group(1)), 10));
+          const _t15 = Array.from(iter(add_fen(jiao.end(), total, true)));
+          total = _t15[0];
+          end = _t15[1];
+        } else {
+          fen = take(add(add("\\s*(?:零|〇)?\\s*(", num), ")\\s*分(?![钟鐘之])(?!\\s*(?![钱錢])[\\u4e00-\\u9fff])"), j);
+          if (truth(fen)) {
+            total = add(value, div(new Decimal(fen.group(1)), 100));
+            end = fen.end();
+          } else {
+            if (truth((!contains(".", m.group(0))))) {
+              bare = take(add("\\s*(\\d)", quantity_follow), j);
+              if (truth(bare)) {
+                total = add(value, div(new Decimal(bare.group(1)), 10));
+                end = bare.end();
+              }
+            }
+          }
+        }
+      }
+    } else {
+      jiao = take("\\s*(?:毛|角)(?!\\s*(?![钱錢])[\\u4e00-\\u9fff])", i);
+      fen = take("\\s*分(?![钟鐘之])(?!\\s*(?![钱錢])[\\u4e00-\\u9fff])", i);
+      if (truth(jiao)) {
+        total = div(value, 10);
+        const _t16 = Array.from(iter(add_fen(jiao.end(), total, true)));
+        total = _t16[0];
+        end = _t16[1];
+      } else {
+        if (truth(fen)) {
+          total = div(value, 100);
+          end = fen.end();
+        }
+      }
+    }
+    if (truth(((end === null)))) {
+      callm(out, "append", [m.group(0)], {});
+      pos = i;
+    } else {
+      callm(out, "append", [_money_decimal(total)], {});
+      pos = end;
+      if (truth(((_t17) => truth(_t17) ? callm(getitem(text, pos), "isdigit", [], {}) : _t17)((cmpv(pos, len(text)) < 0)))) {
+        callm(out, "append", [" "], {});
+      }
+    }
+  }
+  return callm("", "join", [out], {});
+}
+function _normalize_money_units(text) {
+  let m;
+  let parts;
+  let pos;
+  parts = [];
+  pos = 0;
+  for (m of iter(_NON_MONEY_TIME_RE.finditer(text))) {
+    callm(parts, "append", [_convert_money_segment(slice(text, pos, m.start(), null))], {});
+    callm(parts, "append", [m.group(0)], {});
+    pos = m.end();
+  }
+  callm(parts, "append", [_convert_money_segment(slice(text, pos, null, null))], {});
+  text = callm("", "join", [parts], {});
+  text = re.sub(add(add("(?<![\\d", CN_NUMERAL_CHARS), "])半\\s*(?:块|塊|元)"), "0.5", text, 0, null);
+  return text;
+}
+let _CN_NON_AMOUNT_WORDS = sorted_(new PySet(["零食", "零花钱", "零用钱", "零钱包", "找零", "三明治", "三文鱼", "三角", "二胡", "二手", "二锅头", "七夕", "万一", "一起", "一共", "一下", "一些", "一直", "一定", "一样", "一樣", "一边", "一般", "一会儿", "一律", "一旦", "一切", "统一", "統一", "唯一", "一块儿", "十分好吃", "十分满意", "十分喜欢", "十分划算", "双十一", "雙十一", "十一假期", "十一期间", "五一假期", "五一劳动节", "五一节", "八宝饭", "五花肉", "四舍五入", "一方面", "一时", "一再", "买一送一", "一等座", "二等座", "一等舱", "二等舱"]), len);
+let _CN_NON_AMOUNT_RE = re.compile(add(add(add(add(add(add(callm("|", "join", [(() => { const _c17 = []; for (const w of iter(_CN_NON_AMOUNT_WORDS)) {  _c17.push(re.escape(w)); } return _c17; })()], {}), "|(?:星期|礼拜|禮拜|周|週|第)["), CN_NUMERAL_CHARS), "]+"), "|["), CN_NUMERAL_CHARS), "]+\\s*(?:月份?|号|日|號)"), null);
+let _CN_QUANTITY_AFTER = "个個杯份瓶碗件张張本袋盒斤公斤克克人次位只隻条條双雙台台部节節颗顆串支包箱罐桶顿頓天周楼樓路层層线線届屆年级級季折成";
+function _well_formed_cn_quantity(token) {
+  let d;
+  let digits;
+  let formal;
+  let pattern;
+  digits = "一二两三四五六七八九兩";
+  d = add(add("[", digits), "]");
+  formal = "[壹贰貳叁參肆伍陆陸柒捌玖]";
+  if (truth(re.fullmatch(add(formal, "[拾佰仟壹贰貳叁參肆伍陆陸柒捌玖]*"), token))) {
+    return true;
+  }
+  pattern = add(add(add(add(add(add(add(add(add(add("(?:", d), "[万萬])?(?:"), d), "[千仟])?(?:零|〇)?(?:"), d), "[百佰])?(?:零|〇)?(?:(?:"), d), ")?[十拾])?(?:零|〇)?(?:"), d), ")?");
+  return ((_t18) => truth(_t18) ? ((re.fullmatch(pattern, token) !== null)) : _t18)(bool_(token));
+}
+function _cn_numeral_amounts(text) {
+  let before;
+  let chars;
+  let found;
+  let i;
+  let m;
+  let nxt;
+  let pattern;
+  let rest;
+  let scan;
+  let token;
+  chars = list_(text);
+  for (m of iter(_CN_NON_AMOUNT_RE.finditer(text))) {
+    for (i of iter(range_(m.start(), m.end()))) {
+      setitem(chars, i, " ");
+    }
+  }
+  scan = callm("", "join", [chars], {});
+  found = [];
+  pattern = re.compile(add(add("[", CN_NUMERAL_CHARS), "]+"), null);
+  for (m of iter(pattern.finditer(scan))) {
+    token = m.group(0);
+    rest = callm(slice(scan, m.end(), null, null), "lstrip", [], {});
+    nxt = slice(rest, null, 1, null);
+    before = callm(slice(scan, null, m.start(), null), "rstrip", [], {});
+    if (truth(re.match("(?:分钟|分鐘|小时|小時|钟头|鐘頭)", rest))) {
+      continue;
+    }
+    if (truth(((_t19) => truth(_t19) ? (contains(nxt, "元块塊毛角分")) : _t19)(nxt))) {
+      callm(found, "append", [add(token, nxt)], {});
+      continue;
+    }
+    if (truth(((_t20) => truth(_t20) ? (contains(nxt, "点點")) : _t20)(nxt))) {
+      continue;
+    }
+    if (truth(((_t21) => truth(_t21) ? (!truth(rest)) : _t21)((eq(token, "一"))))) {
+      if (truth(((_t22) => truth(_t22) ? _t22 : re.search("(花了|花|付了|付|买了|买|退款|收入)$", before))(callm(before, "endswith", [tuple_(TRIGGERS)], {})))) {
+        callm(found, "append", [token], {});
+      }
+      continue;
+    }
+    if (truth(((_t24) => truth(_t24) ? ((_t23) => truth(_t23) ? (!truth(callm(rest, "startswith", [PyTuple.from(["支出", "支付", "人民币", "人民幣", "本人", "本月", "本周", "成功", "成为", "成本"])], {}))) : _t23)((contains(nxt, _CN_QUANTITY_AFTER))) : _t24)(nxt))) {
+      if (truth(((_t25) => truth(_t25) ? (!truth(_well_formed_cn_quantity(token))) : _t25)((cmpv(len(token), 1) > 0)))) {
+        callm(found, "append", [token], {});
+      }
+      continue;
+    }
+    if (truth(re.match("(?:星期|礼拜)", rest))) {
+      continue;
+    }
+    callm(found, "append", [token], {});
+  }
+  return found;
+}
+function _blank(match) {
+  return mul(" ", sub(match.end(), match.start()));
+}
+let _DATE_DIGIT = pydict([["零", 0], ["〇", 0], ["○", 0], ["一", 1], ["二", 2], ["两", 2], ["兩", 2], ["三", 3], ["四", 4], ["五", 5], ["六", 6], ["七", 7], ["八", 8], ["九", 9]]);
+let _DATE_PART = "(?:\\d+|[零〇○一二两兩三四五六七八九十廿]+)";
+let _MIXED_DATE_RE = re.compile(add(add(add(add("(?:(?P<year>\\d{4}|[零〇○一二三四五六七八九]{4})\\s*年\\s*)?(?P<month>", _DATE_PART), ")\\s*月份?\\s*(?P<day>"), _DATE_PART), ")\\s*(?P<suffix>[日号號])?"), null);
+function _date_part_value(text, original) {
+  let left;
+  let right;
+  if (truth(callm(text, "isdigit", [], {}))) {
+    return int_(text);
+  }
+  if (truth((!truth(text)))) {
+    { throw new ParseProblem(("日期「" + fmt(callm(original, "strip", [], {}), "") + "」无法识别，未记账。")); }
+  }
+  if (truth((contains("廿", text)))) {
+    if (truth(re.fullmatch("廿[一二三四五六七八九]?", text))) {
+      return add(20, (truth((eq(len(text), 2))) ? getitem(_DATE_DIGIT, getitem(text, 1)) : 0));
+    }
+  } else {
+    if (truth((eq(callm(text, "count", ["十"], {}), 1)))) {
+      const _t26 = Array.from(iter((text instanceof PyRegex ? text.split("十") : S.split(text, "十"))));
+      left = _t26[0];
+      right = _t26[1];
+      if (truth(((_t33) => truth(_t33) ? ((_t32) => truth(_t32) ? _t32 : ((_t31) => truth(_t31) ? ((_t30) => truth(_t30) ? (cmpv(getitem(_DATE_DIGIT, right), 0) > 0) : _t30)((contains(right, _DATE_DIGIT))) : _t31)((eq(len(right), 1))))((eq(right, ""))) : _t33)(((_t29) => truth(_t29) ? _t29 : ((_t28) => truth(_t28) ? ((_t27) => truth(_t27) ? (cmpv(getitem(_DATE_DIGIT, left), 0) > 0) : _t27)((contains(left, _DATE_DIGIT))) : _t28)((eq(len(left), 1))))((eq(left, "")))))) {
+        return add(mul((truth((eq(left, ""))) ? 1 : getitem(_DATE_DIGIT, left)), 10), (truth((eq(right, ""))) ? 0 : getitem(_DATE_DIGIT, right)));
+      }
+    } else {
+      if (truth(((_t34) => truth(_t34) ? (contains(text, _DATE_DIGIT)) : _t34)((eq(len(text), 1))))) {
+        return getitem(_DATE_DIGIT, text);
+      }
+    }
+  }
+  { throw new ParseProblem(("日期「" + fmt(callm(original, "strip", [], {}), "") + "」无法识别，请改写为「12月31日」这样的格式，未记账。")); }
+}
+function _normalize_chinese_dates(text) {
+  let c;
+  let chinese;
+  let day;
+  let dv;
+  let has_fen;
+  let month;
+  let mv;
+  let part;
+  let prefix;
+  let suffix;
+  let whole;
+  let year;
+  let yv;
+  function convert(m) {
+    let c;
+    let chinese;
+    let day;
+    let dv;
+    let has_fen;
+    let month;
+    let mv;
+    let part;
+    let prefix;
+    let suffix;
+    let whole;
+    let year;
+    let yv;
+    whole = m.group(0);
+    const _t35 = Array.from(iter(PyTuple.from([m.group("year"), m.group("month"), m.group("day"), m.group("suffix")])));
+    year = _t35[0];
+    month = _t35[1];
+    day = _t35[2];
+    suffix = _t35[3];
+    chinese = any_((() => { const _c35 = []; for (const part of iter(PyTuple.from([year, month, day]))) {  _c35.push(((_t36) => truth(_t36) ? (!truth(callm(part, "isdigit", [], {}))) : _t36)(part)); } return _c35; })());
+    has_fen = bool_(re.search("月份", whole));
+    if (truth((!truth(chinese)))) {
+      if (truth(has_fen)) {
+        return add((truth(year) ? (fmt(year, "") + "年") : ""), (fmt(month, "") + "月" + fmt(day, "") + fmt(((_t37) => truth(_t37) ? _t37 : "")(suffix), "")));
+      }
+      return whole;
+    }
+    if (truth((!truth(suffix)))) {
+      if (truth((!truth(year)))) {
+        return whole;
+      }
+    }
+    if (truth(((_t38) => truth(_t38) ? callm(getitem(text, sub(m.start(), 1)), "isdigit", [], {}) : _t38)((cmpv(m.start(), 0) > 0)))) {
+      return whole;
+    }
+    mv = _date_part_value(month, whole);
+    dv = _date_part_value(day, whole);
+    prefix = "";
+    if (truth(year)) {
+      yv = (truth(callm(year, "isdigit", [], {})) ? year : callm("", "join", [(() => { const _c38 = []; for (const c of iter(year)) {  _c38.push(str(getitem(_DATE_DIGIT, c))); } return _c38; })()], {}));
+      prefix = (fmt(yv, "") + "年");
+    }
+    return (fmt(prefix, "") + fmt(mv, "") + "月" + fmt(dv, "") + fmt(((_t39) => truth(_t39) ? _t39 : "")(suffix), ""));
+  }
+  return _MIXED_DATE_RE.sub(convert, text, 0);
+}
+function _strip_format_chars(text) {
+  let ch;
+  let code;
+  function remove(ch) {
+    let code;
+    code = ord(ch);
+    return ((_t42) => truth(_t42) ? _t42 : ((_t41) => truth(_t41) ? _t41 : ((_t40) => truth(_t40) ? _t40 : (eq(code, 847)))((cmpv(917760, code) <= 0 && cmpv(code, 917999) <= 0)))((cmpv(65024, code) <= 0 && cmpv(code, 65039) <= 0)))((eq(unicodedata.category(ch), "Cf")));
+  }
+  return callm("", "join", [(() => { const _c42 = []; for (const ch of iter(text)) { if (!truth((!truth(remove(ch))))) continue; _c42.push(ch); } return _c42; })()], {});
+}
+let _LINE_BREAK_RE = re.compile("\\r\\n|[\\r\\n\\v\\f\\x1c\\x1d\\x1e\\x85\\u2028\\u2029]", null);
+let _JOIN_DATE_PARTS = callm("|", "join", [add(["(?<!\\d)\\d{4}\\s*[-/.]\\s*\\d{1,2}\\s*[-/.]\\s*\\d{1,2}(?!\\d)\\s*[日号號]?", add(add(add(add(add(add("(?:(?:", _DATE_PART), ")\\s*年\\s*)?(?:"), _DATE_PART), ")\\s*月份?\\s*(?:"), _DATE_PART), ")\\s*[日号號]"), _REL_WEEK_RE.pattern, _BARE_WEEK_RE.pattern], (() => { const _c42 = []; for (const w of iter(PyTuple.from(["大前天", "大后天", "明天", "明日", "后天", "明晚", "明早", "明儿", "昨天", "昨日", "前天", "今天", "今日", "下个月", "下个月", "下月", "明年", "后年", "下半年", "下学期", "上个月"]))) {  _c42.push(_spaced(w)); } return _c42; })())], {});
+let _JOIN_DATE_RE = re.compile(add(add("(?:", re.sub("\\(\\?P<\\w+>", "(?:", _JOIN_DATE_PARTS, 0, null)), ")"), null);
+function _normalize_input(text) {
+  let ch;
+  let left;
+  let line_start;
+  let prefix;
+  let right;
+  let whole;
+  text = _strip_format_chars(((_t43) => truth(_t43) ? _t43 : "")(text));
+  text = _normalize_width(text);
+  text = _LINE_BREAK_RE.sub("\n", text, 0);
+  text = callm("", "join", [(() => { const _c43 = []; for (const ch of iter(text)) {  _c43.push((truth(((_t44) => truth(_t44) ? callm(ch, "isspace", [], {}) : _t44)((!eq(ch, "\n")))) ? " " : ch)); } return _c43; })()], {});
+  function join_date(m) {
+    let left;
+    let line_start;
+    let prefix;
+    let right;
+    let whole;
+    whole = m.group(0);
+    if (truth((!contains("\n", whole)))) {
+      return whole;
+    }
+    function replace_break(lm) {
+      let left;
+      let line_start;
+      let prefix;
+      let right;
+      left = slice(whole, null, lm.start(), null);
+      right = slice(whole, lm.end(), null, null);
+      if (truth(_between_digits(whole, lm))) {
+        return " ";
+      }
+      if (truth(callm(callm(right, "lstrip", [], {}), "startswith", ["月"], {}))) {
+        line_start = add(callm(m.string, "rfind", ["\n", 0, m.start()], {}), 1);
+        prefix = callm(getitem(re.split("[，,、。；;！!？?]", slice(m.string, line_start, m.start(), null)), neg(1)), "strip", [], {});
+        if (truth(((_t45) => truth(_t45) ? (!contains(prefix, PyTuple.from(["今天", "昨天", "前天", "大前天", "明天", "今年", "去年"]))) : _t45)(prefix))) {
+          return "\n";
+        }
+      }
+      return "";
+    }
+    return re.sub(" *\\n[ \\n]*", replace_break, whole, 0, null);
+  }
+  function _between_digits(whole, lm) {
+    let left;
+    let right;
+    left = slice(whole, null, lm.start(), null);
+    right = slice(whole, lm.end(), null, null);
+    return bool_(((_t48) => truth(_t48) ? ((_t47) => truth(_t47) ? ((_t46) => truth(_t46) ? callm(getitem(right, 0), "isdigit", [], {}) : _t46)(callm(getitem(left, neg(1)), "isdigit", [], {})) : _t47)(right) : _t48)(left));
+  }
+  return callm(_JOIN_DATE_RE.sub(join_date, text, 0), "strip", [], {});
+}
+let _YEAR_WORD_BEFORE_RE = re.compile("(去年|前年)\\s*的?\\s*$", null);
+function _clause_date(clause, today, inherited) {
+  let _;
+  let chosen;
+  let compact;
+  let days_ago;
+  let dm;
+  let explicit;
+  let full;
+  let future;
+  let masked;
+  let md;
+  let n;
+  let relative;
+  let value;
+  let week_dates;
+  let weeks;
+  let wm;
+  let year;
+  let year_word;
+  clause = _strip_format_chars(clause);
+  masked = _normalize_chinese_dates(clause);
+  explicit = null;
+  full = FULL_DATE_RE.search(masked, 0);
+  if (truth(full)) {
+    try {
+      explicit = new PyDate(int_(full.group(1)), int_(full.group(2)), int_(full.group(3)));
+    } catch (_ex) {
+      if (_ex.pytype === "ValueError" || _ex instanceof ValueError) {
+        { throw new ParseProblem(("日期「" + fmt(callm(full.group(0), "strip", [], {}), "") + "」不存在，未记账。")); }
+      }
+      else throw _ex;
+    }
+    masked = FULL_DATE_RE.sub(_blank, masked, 0);
+  } else {
+    md = MONTH_DAY_RE.search(masked, 0);
+    if (truth(md)) {
+      year = today.year;
+      year_word = _YEAR_WORD_BEFORE_RE.search(slice(masked, null, md.start(), null), 0);
+      if (truth(year_word)) {
+        year = sub(year, (truth((eq(year_word.group(1), "前年"))) ? 2 : 1));
+      }
+      try {
+        explicit = new PyDate(year, int_(md.group(1)), int_(md.group(2)));
+      } catch (_ex) {
+        if (_ex.pytype === "ValueError" || _ex instanceof ValueError) {
+          { throw new ParseProblem(("日期「" + fmt(callm(md.group(0), "strip", [], {}), "") + "」不存在，未记账。")); }
+        }
+        else throw _ex;
+      }
+      if (truth(((_t49) => truth(_t49) ? (cmpv(explicit, today) > 0) : _t49)(year_word))) {
+        { throw new ParseProblem(("「" + fmt(year_word.group(1), "") + fmt(callm(md.group(0), "strip", [], {}), "") + "」在今天之后，日期有矛盾，未记账。")); }
+      }
+      if (truth(((_t51) => truth(_t51) ? ((_t50) => truth(_t50) ? (cmpv(explicit.month, 11) >= 0) : _t50)((cmpv(today.month, 2) <= 0)) : _t51)((cmpv(explicit, today) > 0)))) {
+        explicit = explicit.replace({year: sub(today.year, 1)});
+      }
+      masked = MONTH_DAY_RE.sub(_blank, masked, 0);
+    }
+  }
+  relative = null;
+  weeks = _all_weekdays(clause, today);
+  for ([wm, value, future] of iter(weeks)) {
+    if (truth(future)) {
+      { throw new ParseProblem(FUTURE_DATE_MESSAGE); }
+    }
+  }
+  week_dates = (() => { const _c51 = new PySet(); for (const [_, value, ] of iter(weeks)) { if (!truth(((value !== null)))) continue; _c51.add(value); } return _c51; })();
+  if (truth(((_t54) => truth(_t54) ? _t54 : ((_t53) => truth(_t53) ? ((_t52) => truth(_t52) ? (!contains(explicit, week_dates)) : _t52)(week_dates) : _t53)(((explicit !== null))))((cmpv(len(week_dates), 1) > 0)))) {
+    { throw new ParseProblem(("「" + fmt(clause, "") + "」里有不同的日期，请拆开说明，未记账。")); }
+  }
+  for ([wm, _, ] of iter(reversed_(_all_weekdays(masked, today)))) {
+    masked = add(add(slice(masked, null, wm.start(), null), mul(" ", sub(wm.end(), wm.start()))), slice(masked, wm.end(), null, null));
+  }
+  days_ago = null;
+  for (dm of iter(DAYS_AGO_RE.finditer(masked))) {
+    n = _days_ago_value(dm.group("n"));
+    if (truth(((n === null)))) {
+      continue;
+    }
+    value = sub(today, new PyDelta(n));
+    if (truth(((_t55) => truth(_t55) ? (!eq(days_ago, value)) : _t55)(((days_ago !== null))))) {
+      { throw new ParseProblem(("「" + fmt(clause, "") + "」里有不同的日期，请拆开说明，未记账。")); }
+    }
+    days_ago = value;
+  }
+  if (truth(((days_ago !== null)))) {
+    if (truth(((_t56) => truth(_t56) ? (!eq(explicit, days_ago)) : _t56)(((explicit !== null))))) {
+      { throw new ParseProblem(("「" + fmt(clause, "") + "」里有不同的日期，请拆开说明，未记账。")); }
+    }
+    if (truth(((_t57) => truth(_t57) ? (!contains(days_ago, week_dates)) : _t57)(week_dates))) {
+      { throw new ParseProblem(("「" + fmt(clause, "") + "」里有不同的日期，请拆开说明，未记账。")); }
+    }
+    masked = DAYS_AGO_RE.sub(_blank, masked, 0);
+  }
+  compact = re.sub("\\s+", "", clause, 0, null);
+  if (truth((contains("大前天", clause)))) {
+    relative = sub(today, new PyDelta(3));
+  } else {
+    if (truth((contains("前天", clause)))) {
+      relative = sub(today, new PyDelta(2));
+    } else {
+      if (truth(((_t58) => truth(_t58) ? _t58 : (contains("昨日", clause)))((contains("昨天", clause))))) {
+        relative = sub(today, new PyDelta(1));
+      } else {
+        if (truth((contains("前晚", clause)))) {
+          relative = sub(today, new PyDelta(2));
+        } else {
+          if (truth(((_t60) => truth(_t60) ? _t60 : ((_t59) => truth(_t59) ? _t59 : (contains("昨晚上", clause)))((contains("昨夜", clause))))((contains("昨晚", clause))))) {
+            relative = sub(today, new PyDelta(1));
+          } else {
+            if (truth(((_t61) => truth(_t61) ? _t61 : (contains("后天", compact)))((contains("明天", compact))))) {
+              { throw new ParseProblem(FUTURE_DATE_MESSAGE); }
+            } else {
+              if (truth(FUTURE_WORD_RE.search(compact, 0))) {
+                { throw new ParseProblem(FUTURE_DATE_MESSAGE); }
+              } else {
+                if (truth(week_dates)) {
+                  relative = next_(iter(week_dates));
+                } else {
+                  if (truth(((days_ago !== null)))) {
+                    relative = days_ago;
+                  } else {
+                    if (truth(((_t62) => truth(_t62) ? _t62 : (contains("今日", clause)))((contains("今天", clause))))) {
+                      relative = today;
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  if (truth(((explicit !== null)))) {
+    chosen = explicit;
+  } else {
+    if (truth(((relative !== null)))) {
+      chosen = relative;
+    } else {
+      if (truth(((inherited !== null)))) {
+        chosen = inherited;
+      } else {
+        chosen = today;
+      }
+    }
+  }
+  if (truth((cmpv(chosen, today) > 0))) {
+    { throw new ParseProblem(FUTURE_DATE_MESSAGE); }
+  }
+  return PyTuple.from([chosen, masked, ((_t63) => truth(_t63) ? _t63 : ((relative !== null)))(((explicit !== null)))]);
+}
+function _amounts(masked, clause) {
+  let after;
+  let before;
+  let end;
+  let found;
+  let match;
+  let scan;
+  let start;
+  let token;
+  let value;
+  scan = TIME_RE.sub(_blank, masked, 0);
+  scan = QUANTITY_RE.sub(_blank, scan, 0);
+  if (truth(((_t64) => truth(_t64) ? _t64 : _cn_numeral_amounts(scan))(CN_NUMBER_RE.search(scan, 0)))) {
+    { throw new ParseProblem(("「" + fmt(clause, "") + "」里的金额写法暂不支持（如中文数字、万/千），请改用阿拉伯数字，例如「晚饭18」，未记账。")); }
+  }
+  found = [];
+  for (match of iter(NUMBER_RE.finditer(scan))) {
+    token = match.group(0);
+    const _t65 = Array.from(iter(PyTuple.from([match.start(), match.end()])));
+    start = _t65[0];
+    end = _t65[1];
+    before = callm(slice(scan, null, start, null), "rstrip", [], {});
+    after = slice(scan, end, null, null);
+    if (truth(((_t68) => truth(_t68) ? _t68 : ((_t67) => truth(_t67) ? ((_t66) => truth(_t66) ? (!truth(callm(slice(before, null, neg(1), null), "strip", [], {}))) : _t66)((cmpv(len(before), 0) > 0)) : _t67)(callm(before, "endswith", ["+"], {})))(callm(before, "endswith", [PyTuple.from(["-", "－", "−"])], {})))) {
+      { throw new ParseProblem(("「" + fmt(clause, "") + "」里的金额带正负号，金额必须是正数，未记账。")); }
+    }
+    if (truth(((_t69) => truth(_t69) ? _t69 : callm(before, "endswith", ["-"], {}))(callm(before, "endswith", ["."], {})))) {
+      { throw new ParseProblem(("「" + fmt(clause, "") + "」里的金额「" + fmt(token, "") + "」写法不完整，未记账。")); }
+    }
+    if (truth((contains(",", token)))) {
+      { throw new ParseProblem(("「" + fmt(clause, "") + "」里的金额「" + fmt(token, "") + "」含千分位逗号，有歧义，请写成不带逗号的数字，未记账。")); }
+    }
+    if (truth((cmpv(callm(token, "count", ["."], {}), 1) > 0))) {
+      { throw new ParseProblem(("「" + fmt(clause, "") + "」里的数字「" + fmt(token, "") + "」无法识别为金额，未记账。")); }
+    }
+    if (truth(((_t70) => truth(_t70) ? (cmpv(len(getitem((token instanceof PyRegex ? token.split(".") : S.split(token, ".")), 1)), 2) > 0) : _t70)((contains(".", token))))) {
+      { throw new ParseProblem(("「" + fmt(clause, "") + "」里的金额「" + fmt(token, "") + "」超过两位小数，未记账。")); }
+    }
+    if (truth(re.match("\\s*[eE]\\s*\\d", after))) {
+      { throw new ParseProblem(("「" + fmt(clause, "") + "」里的金额使用了科学计数法，未记账。")); }
+    }
+    if (truth((cmpv(len(callm(token, "replace", [".", ""], {})), 12) > 0))) {
+      { throw new ParseProblem(("「" + fmt(clause, "") + "」里的金额过大，未记账。")); }
+    }
+    value = new Decimal(token);
+    if (truth((cmpv(value, 0) <= 0))) {
+      { throw new ParseProblem(("「" + fmt(clause, "") + "」里的金额为 0，未记账。")); }
+    }
+    if (truth((cmpv(value, MAX_AMOUNT) > 0))) {
+      { throw new ParseProblem(("「" + fmt(clause, "") + "」里的金额超过上限 " + fmt(MAX_AMOUNT, "") + "，未记账。")); }
+    }
+    callm(found, "append", [PyTuple.from([start, end, value])], {});
+  }
+  return found;
+}
+function _pick_amount(amounts, clause) {
+  if (truth((!truth(amounts)))) {
+    return null;
+  }
+  return amounts;
+}
+function _entry(date_value, entry_type, amount, category, note) {
+  return make_entry(date_value, entry_type, amount, category, note);
+}
+function _parse_clause(clause, date_value, masked, amounts) {
+  let a;
+  let a_end;
+  let a_start;
+  let category;
+  let entries;
+  let hit;
+  let keyword;
+  let leftover;
+  let match;
+  let share;
+  let spending;
+  let totals;
+  let upper;
+  let used;
+  let value;
+  let values;
+  let word;
+  upper = callm(clause, "upper", [], {});
+  if (truth((contains("AA", upper)))) {
+    share = AA_SHARE_RE.search(TIME_RE.sub(_blank, masked, 0), 0);
+    if (truth(((_t71) => truth(_t71) ? share.group(1) : _t71)(share))) {
+      value = _check_share(share.group(1), clause);
+      return [_entry(date_value, "支出", value, classify(clause), clause)];
+    }
+    { throw new ParseProblem(("「" + fmt(clause, "") + "」是 AA，但没说你自己付了多少，请补充「我付了X」，未记账。")); }
+  }
+  if (truth(((_t72) => truth(_t72) ? (!truth(REFUND_NEG_RE.search(clause, 0))) : _t72)(REFUND_WORD_RE.search(clause, 0)))) {
+    if (truth((cmpv(len(amounts), 1) > 0))) {
+      { throw new ParseProblem(("「" + fmt(clause, "") + "」里有多个金额，请拆开说明，未记账。")); }
+    }
+    if (truth((!truth(amounts)))) {
+      { throw new ParseProblem(("「" + fmt(clause, "") + "」是退款但没有金额，未记账。")); }
+    }
+    value = getitem(getitem(amounts, 0), 2);
+    return [_entry(date_value, "退款", value, classify(clause), clause)];
+  }
+  if (truth(((_t73) => truth(_t73) ? amounts : _t73)(INCOME_WORD_RE.search(clause, 0)))) {
+    spending = ((_t74) => truth(_t74) ? (!truth(ARRIVAL_RE.search(clause, 0))) : _t74)(SPEND_VERB_RE.search(clause, 0));
+    if (truth((!truth(spending)))) {
+      if (truth((cmpv(len(amounts), 1) > 0))) {
+        { throw new ParseProblem(("「" + fmt(clause, "") + "」里有多个金额，请拆开说明，例如「工资500，奖金100」，未记账。")); }
+      }
+      if (truth(((_t75) => truth(_t75) ? _t75 : callm(clause, "startswith", ["收入"], {}))((contains("生活费", clause))))) {
+        category = "生活费";
+      } else {
+        if (truth((contains("工资", clause)))) {
+          category = "工资";
+        } else {
+          category = classify(clause);
+          if (truth((eq(category, "生活费")))) {
+            category = "其他";
+          }
+        }
+      }
+      return [_entry(date_value, "收入", getitem(getitem(amounts, 0), 2), category, clause)];
+    }
+  }
+  if (truth(((_t79) => truth(_t79) ? ((_t78) => truth(_t78) ? _t78 : re.search("(收入|工资|奖金|奖学金)\\s*[￥¥]?\\s*\\d", masked))(((_t77) => truth(_t77) ? ((_t76) => truth(_t76) ? ARRIVAL_RE.search(clause, 0) : _t76)((!truth(re.search("(用生活费|生活费买)", clause)))) : _t77)(INCOME_WORD_RE.search(clause, 0))) : _t79)((cmpv(len(amounts), 1) > 0)))) {
+    { throw new ParseProblem(("「" + fmt(clause, "") + "」里有多个金额，请拆开说明，例如「工资500，晚饭20」，未记账。")); }
+  }
+  entries = [];
+  used = [];
+  for (match of iter(EXPENSE_RE.finditer(masked))) {
+    const _t80 = Array.from(iter(PyTuple.from([match.start("amount"), match.end("amount")])));
+    a_start = _t80[0];
+    a_end = _t80[1];
+    hit = (() => { const _c80 = []; for (const a of iter(amounts)) { if (!truth(((_t81) => truth(_t81) ? (cmpv(getitem(a, 1), a_end) <= 0) : _t81)((cmpv(getitem(a, 0), a_start) >= 0)))) continue; _c80.push(a); } return _c80; })();
+    if (truth((!truth(hit)))) {
+      continue;
+    }
+    keyword = match.group("keyword");
+    callm(entries, "append", [_entry(date_value, "支出", getitem(getitem(hit, 0), 2), classify(keyword), clause)], {});
+    callm(used, "append", [getitem(hit, 0)], {});
+  }
+  if (truth(entries)) {
+    leftover = (() => { const _c81 = []; for (const a of iter(amounts)) { if (!truth((!contains(a, used)))) continue; _c81.push(a); } return _c81; })();
+    if (truth(leftover)) {
+      { throw new ParseProblem(("「" + fmt(clause, "") + "」里有没识别出用途的金额，请拆开说明，例如「晚饭18，买伞30」，未记账。")); }
+    }
+    return entries;
+  }
+  if (truth(((_t83) => truth(_t83) ? ((_t82) => truth(_t82) ? (!contains("AA", callm(clause, "upper", [], {}))) : _t82)(GROUP_TOTAL_RE.search(clause, 0)) : _t83)(amounts))) {
+    share = _OWN_SHARE_AMOUNT_RE.search(masked, 0);
+    values = (() => { const _c83 = []; for (const a of iter(amounts)) {  _c83.push(getitem(a, 2)); } return _c83; })();
+    if (truth(((_t84) => truth(_t84) ? (eq(len(amounts), 1)) : _t84)((!truth(OWN_SHARE_RE.search(clause, 0)))))) {
+      if (truth(((_t85) => truth(_t85) ? (!truth(PURCHASE_RE.search(clause, 0))) : _t85)((!truth(any_((() => { const _c84 = []; for (const word of iter(TRIGGERS)) {  _c84.push((contains(word, clause))); } return _c84; })())))))) {
+        return [_entry(date_value, "支出", getitem(getitem(amounts, 0), 2), classify(clause), clause)];
+      }
+    } else {
+      if (truth(((_t86) => truth(_t86) ? (eq(len(amounts), 2)) : _t86)(share))) {
+        value = _check_share(share.group(1), clause);
+        totals = (() => { const _c86 = []; for (const a of iter(amounts)) { if (!truth((!truth(((_t87) => truth(_t87) ? (cmpv(getitem(a, 1), share.end(1)) <= 0) : _t87)((cmpv(getitem(a, 0), share.start(1)) >= 0)))))) continue; _c86.push(getitem(a, 2)); } return _c86; })();
+        if (truth(((_t88) => truth(_t88) ? (cmpv(value, getitem(totals, 0)) <= 0) : _t88)((eq(len(totals), 1))))) {
+          return [_entry(date_value, "支出", value, classify(clause), clause)];
+        }
+        { throw new ParseProblem(callm(SHARED_TOTAL_ALONE_MESSAGE, "format", [], {clause: clause})); }
+      } else {
+        if (truth(((_t89) => truth(_t89) ? _t89 : (cmpv(len(amounts), 1) > 0))(OWN_SHARE_RE.search(clause, 0)))) {
+          { throw new ParseProblem(callm(SHARED_TOTAL_ALONE_MESSAGE, "format", [], {clause: clause})); }
+        }
+      }
+    }
+  }
+  if (truth(((_t90) => truth(_t90) ? any_((() => { const _c89 = []; for (const word of iter(TRIGGERS)) {  _c89.push((contains(word, clause))); } return _c89; })()) : _t90)(amounts))) {
+    if (truth((eq(len(amounts), 1)))) {
+      return [_entry(date_value, "支出", getitem(getitem(amounts, 0), 2), classify(clause), clause)];
+    }
+    { throw new ParseProblem(("「" + fmt(clause, "") + "」里有多个金额，无法确定对应哪一笔，未记账。")); }
+  }
+  if (truth(((_t91) => truth(_t91) ? amounts : _t91)(PURCHASE_RE.search(clause, 0)))) {
+    if (truth((eq(len(amounts), 1)))) {
+      return [_entry(date_value, "支出", getitem(getitem(amounts, 0), 2), classify(clause), clause)];
+    }
+    { throw new ParseProblem(("「" + fmt(clause, "") + "」里有多个金额，无法确定对应哪一笔，未记账。")); }
+  }
+  if (truth(amounts)) {
+    { throw new ParseProblem(("没看懂「" + fmt(clause, "") + "」是什么收支，未记账。请换个说法，例如「晚饭18」。")); }
+  }
+  return [];
+}
+function _check_share(text, clause) {
+  let value;
+  value = new Decimal(text);
+  if (truth(((_t92) => truth(_t92) ? (cmpv(len(getitem((text instanceof PyRegex ? text.split(".") : S.split(text, ".")), 1)), 2) > 0) : _t92)((contains(".", text))))) {
+    { throw new ParseProblem(("「" + fmt(clause, "") + "」里的金额「" + fmt(text, "") + "」超过两位小数，未记账。")); }
+  }
+  if (truth(((_t93) => truth(_t93) ? _t93 : (cmpv(value, MAX_AMOUNT) > 0))((cmpv(value, 0) <= 0)))) {
+    { throw new ParseProblem(("「" + fmt(clause, "") + "」里的金额无效，未记账。")); }
+  }
+  return value;
+}
+let DAYS_AGO_RE = re.compile("(?<![\\d.])(?P<n>\\d{1,3}|[一二两兩三四五六七八九十]+)\\s*(?:天|日)前(?!台|臺)", null);
+let VAGUE_DATE_RE = re.compile("上上?(?:个|個)?(?:周|週|星期|礼拜|禮拜)(?!\\s*(?:[二三四五六日末]|[1-7]\\b|一(?!\\s*(?:共|起|样|樣|直|般|下|些|致|定|边|邊|切|向|路|同))|天(?!\\s*(?:气|氣|冷|热|熱|黑|亮|晴|阴|陰))))|上上?(?:个|個)?月|去年|前年|前几天|前幾天|几天前|幾天前|前些天|前些日子|前阵子|前陣子|(?:一|1)\\s*(?:个|個)?(?:周|週|星期|礼拜|禮拜)前|半(?:个|個)月前|(?:两|兩|二|2)\\s*(?:个|個)?(?:周|週|星期|礼拜|禮拜)前|前一天|前些时候", null);
+let _DATE_FILLER_RE = re.compile("大前天|前天|昨天|昨日|前晚|昨晚上|昨晚|昨夜|今天|今日|当天|當天|早上|早晨|清晨|上午|中午|下午|傍晚|晚上|夜里|夜间|凌晨|吃的|买的|花的|的|了|是", null);
+let VAGUE_DATE_MESSAGE = "「{word}」没有指明具体哪一天，未记账。请写明日期再发一次，例如「12月28日午饭20」。";
+let DATE_CONFLICT_MESSAGE = "「{clause}」里的日期和前面记录的日期不一致或对应关系不清楚，未记账。请按日期拆开发送，例如「昨天午饭20」和「前天打车15」。";
+function _days_ago_value(token) {
+  if (truth(callm(token, "isdigit", [], {}))) {
+    return int_(token);
+  }
+  try {
+    return _date_part_value(token, token);
+  } catch (_ex) {
+    if (_ex.pytype === "ParseProblem" || _ex instanceof ParseProblem) {
+      return null;
+    }
+    else throw _ex;
+  }
+}
+function _pure_date_clause(clause, today) {
+  let _;
+  let compact;
+  let date_value;
+  let explicit;
+  let masked;
+  let rest;
+  let wm;
+  try {
+    const _t94 = Array.from(iter(_clause_date(clause, today, null)));
+    date_value = _t94[0];
+    masked = _t94[1];
+    explicit = _t94[2];
+  } catch (_ex) {
+    if (_ex.pytype === "ParseProblem" || _ex instanceof ParseProblem) {
+      return null;
+    }
+    else throw _ex;
+  }
+  if (truth((!truth(explicit)))) {
+    compact = re.sub("\\s+", "", clause, 0, null);
+    if (truth((!truth(re.fullmatch("(?:今天|今日)(?:早上|上午|中午|下午|晚上)?", compact))))) {
+      return null;
+    }
+  }
+  rest = masked;
+  for ([wm, _, ] of iter(reversed_(_all_weekdays(rest, today)))) {
+    rest = add(add(slice(rest, null, wm.start(), null), mul(" ", sub(wm.end(), wm.start()))), slice(rest, wm.end(), null, null));
+  }
+  rest = DAYS_AGO_RE.sub(" ", rest, 0);
+  rest = FULL_DATE_RE.sub(" ", rest, 0);
+  rest = MONTH_DAY_RE.sub(" ", rest, 0);
+  if (truth(MONTH_DAY_RE.search(_normalize_chinese_dates(_strip_format_chars(clause)), 0))) {
+    rest = re.sub("去年|前年", " ", rest, 0, null);
+  }
+  rest = _DATE_FILLER_RE.sub(" ", rest, 0);
+  rest = re.sub("[\\s，,。.!！?？~～]+", "", rest, 0, null);
+  if (truth(rest)) {
+    return null;
+  }
+  return PyTuple.from([date_value, explicit]);
+}
+let _MONTH_DAY_AFTER_RE = re.compile("\\s*的?\\s*(?:\\d{1,2}|[零〇○一二两兩三四五六七八九十]+)\\s*月\\s*(?:\\d{1,2}|[零〇○一二两兩三四五六七八九十廿]+)\\s*[日号號]?", null);
+function _vague_date_word(clause, at_edge_only = false) {
+  let after;
+  let before;
+  let lead;
+  let m;
+  let tail;
+  for (m of iter(VAGUE_DATE_RE.finditer(clause))) {
+    before = callm(slice(clause, null, m.start(), null), "strip", [], {});
+    after = callm(slice(clause, m.end(), null, null), "strip", [], {});
+    if (truth(((_t95) => truth(_t95) ? _t95 : callm(after, "startswith", [PyTuple.from(["刊", "的报纸", "的杂志"])], {}))(callm(before, "endswith", [PyTuple.from(["买", "買", "订", "订阅"])], {})))) {
+      continue;
+    }
+    if (truth(((_t96) => truth(_t96) ? _MONTH_DAY_AFTER_RE.match(slice(clause, m.end(), null, null), 0) : _t96)((contains(m.group(0), PyTuple.from(["去年", "前年"])))))) {
+      continue;
+    }
+    if (truth(at_edge_only)) {
+      lead = re.sub("^(?:我|在|是)", "", before, 0, null);
+      tail = re.sub("(?:的|了)$", "", after, 0, null);
+      if (truth(((_t97) => truth(_t97) ? tail : _t97)(lead))) {
+        continue;
+      }
+    }
+    return m.group(0);
+  }
+  return null;
+}
+let UNUSED_ALLOWANCE_RE = re.compile("(没用|沒用|没有用|沒有用|还没用|還没用|未用|没动用|没有动用)", null);
+let UNUSED_ALLOWANCE_MESSAGE = "「{clause}」像是说这笔钱没有用掉，不是收入，也没说花了多少，未记账。如果是花掉的钱，请写成「生活费花了20」；如果是收到的钱，请写成「生活费到了3000」。";
+let SPENT_VERB_RE = re.compile("(用了|用掉|用完|用出去|花掉|花光|消费了|花费)", null);
+let MISSING_ACTIVITY_RE = re.compile("(看电影|看了电影|电影票|看电影了|唱歌|唱k|ktv|逛街|看病|看医生|健身|旅游|旅行|玩游戏|打游戏|聚餐|游乐园|演唱会|展览|剧本杀|密室逃脱|洗浴|游泳|打球|按摩|足疗)", re.I);
+let _SAME_ITEM_WORDS = PyTuple.from(["外卖", "套餐", "餐费", "车费", "手机费", "会员费"]);
+let _INCLUDED_PREFIX_RE = re.compile("(加|含|带|帶|配|包括|含有|附|送)\\s*$|的\\s*$", null);
+let CN_QUANTITY_RE = re.compile("[零〇一二两兩三四五六七八九十]+\\s*(杯|个|個|份|瓶|碗|件|张|張|本(?!月|周|週|人|次|年|学期)|袋|盒|斤|公斤|克|次|位|只|条|條|双|雙|台|部|节|颗|串|支|包(?!子|车|括)|箱|罐|桶)", null);
+function _extra_item_label(clause) {
+  let _;
+  let base;
+  let body;
+  let c;
+  let candidates;
+  let end;
+  let first_item_after_amount;
+  let found;
+  let k;
+  let kept;
+  let m;
+  let num;
+  let numbers;
+  let offset;
+  let q;
+  let quantities;
+  let rx;
+  let scan;
+  let start;
+  let stop;
+  let tail;
+  let unit;
+  let wm;
+  let word;
+  scan = _normalize_chinese_dates(clause);
+  for (rx of iter(PyTuple.from([FULL_DATE_RE, MONTH_DAY_RE]))) {
+    scan = rx.sub(_blank, scan, 0);
+  }
+  for ([wm, _, ] of iter(reversed_(_all_weekdays(scan, new PyDate(2000, 1, 3))))) {
+    scan = add(add(slice(scan, null, wm.start(), null), mul(" ", sub(wm.end(), wm.start()))), slice(scan, wm.end(), null, null));
+  }
+  scan = DAYS_AGO_RE.sub(_blank, scan, 0);
+  quantities = (() => { const _c97 = []; for (const m of iter(QUANTITY_RE.finditer(scan))) {  _c97.push(PyTuple.from([m.start(), m.end()])); } return _c97; })();
+  quantities = add(quantities, (() => { const _c97 = []; for (const m of iter(CN_QUANTITY_RE.finditer(scan))) {  _c97.push(PyTuple.from([m.start(), m.end()])); } return _c97; })());
+  scan = QUANTITY_RE.sub(_blank, TIME_RE.sub(_blank, scan, 0), 0);
+  numbers = list_(NUMBER_RE.finditer(scan));
+  if (truth((!truth(numbers)))) {
+    return null;
+  }
+  first_item_after_amount = (!truth(any_((() => { const _c97 = []; for (const word of iter(TRIGGERS)) {  _c97.push((contains(word, slice(scan, null, getitem(numbers, 0).start(), null)))); } return _c97; })())));
+  found = [];
+  for ([k, num] of iter(enumerate_(numbers))) {
+    stop = (truth((cmpv(add(k, 1), len(numbers)) < 0)) ? getitem(numbers, add(k, 1)).start() : len(scan));
+    tail = slice(scan, num.end(), stop, null);
+    unit = re.match("\\s*(?:元|块|塊|圆|圓)?(?:钱|錢)?", tail);
+    offset = (truth(unit) ? unit.end() : 0);
+    body = slice(tail, offset, null, null);
+    base = add(num.end(), offset);
+    candidates = [];
+    for (word of iter(TRIGGERS)) {
+      for (m of iter(re.finditer(re.escape(word), body, re.I))) {
+        callm(candidates, "append", [PyTuple.from([m.start(), m.end(), word])], {});
+      }
+    }
+    for (m of iter(MISSING_ACTIVITY_RE.finditer(body))) {
+      callm(candidates, "append", [PyTuple.from([m.start(), m.end(), m.group(0)])], {});
+    }
+    callm(candidates, "sort", [], {key: ((c) => PyTuple.from([getitem(c, 0), neg(sub(getitem(c, 1), getitem(c, 0)))]))});
+    kept = [];
+    for (c of iter(candidates)) {
+      if (truth(any_((() => { const _c97 = []; for (const q of iter(kept)) {  _c97.push(((_t98) => truth(_t98) ? (cmpv(getitem(c, 1), getitem(q, 1)) <= 0) : _t98)((cmpv(getitem(q, 0), getitem(c, 0)) <= 0))); } return _c97; })()))) {
+        continue;
+      }
+      callm(kept, "append", [c], {});
+    }
+    if (truth(((_t99) => truth(_t99) ? kept : _t99)((cmpv(add(k, 1), len(numbers)) < 0)))) {
+      kept = slice(kept, null, neg(1), null);
+    }
+    if (truth(((_t101) => truth(_t101) ? ((_t100) => truth(_t100) ? kept : _t100)(first_item_after_amount) : _t101)((eq(k, 0))))) {
+      kept = slice(kept, 1, null, null);
+    }
+    for ([start, end, word] of iter(kept)) {
+      if (truth((contains(word, _SAME_ITEM_WORDS)))) {
+        continue;
+      }
+      if (truth(_INCLUDED_PREFIX_RE.search(slice(body, null, start, null), 0))) {
+        continue;
+      }
+      if (truth(any_((() => { const _c101 = []; for (const q of iter(quantities)) {  _c101.push(((_t102) => truth(_t102) ? (!truth(callm(slice(scan, getitem(q, 1), add(base, start), null), "strip", [], {}))) : _t102)((cmpv(getitem(q, 1), add(base, start)) <= 0))); } return _c101; })()))) {
+        continue;
+      }
+      if (truth(((_t103) => truth(_t103) ? _t103 : NO_SPEND_RE.search(body, 0))(MISSING_AMOUNT_SKIP_RE.search(body, 0)))) {
+        continue;
+      }
+      callm(found, "append", [word], {});
+    }
+  }
+  if (truth(found)) {
+    return getitem(found, 0);
+  }
+  if (truth((eq(len(numbers), 1)))) {
+    tail = slice(scan, getitem(numbers, neg(1)).end(), null, null);
+    if (truth(((_t104) => truth(_t104) ? (!truth(NO_SPEND_RE.search(tail, 0))) : _t104)((!truth(MISSING_AMOUNT_SKIP_RE.search(tail, 0)))))) {
+      m = _PLAIN_ITEM_TAIL_RE.search(tail, 0);
+      if (truth(((_t105) => truth(_t105) ? (!truth(_INCLUDED_PREFIX_RE.search(slice(tail, null, m.start(1), null), 0))) : _t105)(m))) {
+        return m.group(1);
+      }
+    }
+  }
+  return null;
+}
+let GROUP_TOTAL_RE = re.compile("(?:两人|兩人|俩人|俩|两个人|兩個人|我们俩|我們倆|我俩|我们|我們|大家|仨|三人|三个人|四人|四个人|几个人|和\\S{1,4}|跟\\S{1,4}|与\\S{1,4})\\s*(?:一起|一块儿)?\\s*(?:一共|总共|合计|总计|共计|共|一起)|(?:一共|总共|合计|总计|共计)\\s*(?:两人|兩人|俩人|两个人|三人|三个人|大家)", null);
+let OWN_SHARE_RE = re.compile("(?:我付了|我出了|我支付了|我给了|我那份|我的那份|我分摊|我应付|我该付|我掏了)", null);
+let SHARED_COST_MESSAGE = "「{total}」是多人合计，和同一条消息里的其他记录一起记会重复计算，未记账。如果只想记自己付的部分，请只发自己那份，例如「我付了30」。";
+let GENERIC_SHOPPING_RE = re.compile("(买东西|买了东西|买了点东西|买些东西|买的东西|购物)", null);
+let GENERIC_SHOPPING_MESSAGE = "「{clause}」可能是购物合计，也可能是另一笔，和同一条消息里的其他记录一起记可能重复计算，未记账。请只发合计，或只发每一笔明细（例如「买书30，买水果50」）。";
+let _OWN_SHARE_AMOUNT_RE = re.compile("(?:我付了|我出了|我支付了|我给了|我那份|我的那份|我分摊|我应付|我该付|我掏了)\\s*(\\d+(?:\\.\\d{1,2})?)", null);
+let SHARED_TOTAL_ALONE_MESSAGE = "「{clause}」是多人合计，不确定你自己付了多少，未记账。请写明自己那份，例如「两人一共60，我付了30」；如果 60 全是你自己付的，请写成「我付了60」。";
+let MISSING_AMOUNT_VERB_RE = re.compile("(买|花了|花钱|支付|付了|消费|支出|充值|充了|交了|交费|吃了|喝了|点了|订了|购)", null);
+let MISSING_AMOUNT_SKIP_RE = re.compile("(谢谢|多谢|好的|好滴|记账|记一下|记一笔|帮我记|你好|在吗|哈哈|花呗|好吃|吃饱|吃撑|买一送一|不需要|不用|不要|无需)", null);
+let PLAIN_ITEM_WORDS = PyTuple.from(["文具", "水果", "衣服", "药", "藥", "伞", "傘", "笔", "本子", "笔记本", "充电器", "充电宝", "菜", "鞋子", "鞋", "裤子", "书包", "耳机", "牙膏", "洗发水", "纸巾", "袜子", "毛巾", "水杯", "杯子", "台灯", "电池", "口罩", "洗衣液", "苹果", "香蕉", "礼物", "鲜花", "眼镜", "钥匙", "数据线"]);
+let _PLAIN_ITEM_ALT = callm("|", "join", [sorted_(set_(PLAIN_ITEM_WORDS), len)], {});
+let _PLAIN_ITEM_RE = re.compile(add(add(add(add("^(?:我)?(?:去)?(?:买|買)(?:了|的)?(?:点|點|些|个|個)?(", _PLAIN_ITEM_ALT), ")了?$|^(?:我)?("), _PLAIN_ITEM_ALT), ")$"), null);
+let _PLAIN_ITEM_TAIL_RE = re.compile(add(add("(?:^[\\s]*|[\\s和跟与與+＋、]|还有|還有|以及)(?:买|買)?(?:了)?(", _PLAIN_ITEM_ALT), ")\\s*$"), null);
+function _missing_amount_label(clause) {
+  let activity;
+  let label;
+  let plain;
+  let word;
+  if (truth(((_t107) => truth(_t107) ? _t107 : ((_t106) => truth(_t106) ? _t106 : REFUND_NEG_RE.search(clause, 0))(MISSING_AMOUNT_SKIP_RE.search(clause, 0)))(NO_SPEND_RE.search(clause, 0)))) {
+    return null;
+  }
+  for (word of iter(TRIGGERS)) {
+    if (truth((contains(word, clause)))) {
+      return word;
+    }
+  }
+  activity = MISSING_ACTIVITY_RE.search(clause, 0);
+  if (truth(activity)) {
+    return activity.group(0);
+  }
+  if (truth(((_t109) => truth(_t109) ? _t109 : ((_t108) => truth(_t108) ? _t108 : REFUND_WORD_RE.search(clause, 0))(INCOME_WORD_RE.search(clause, 0)))(MISSING_AMOUNT_VERB_RE.search(clause, 0)))) {
+    label = re.sub("\\s+", "", clause, 0, null);
+    return ((_t110) => truth(_t110) ? _t110 : clause)(slice(label, null, 12, null));
+  }
+  plain = _PLAIN_ITEM_RE.match(re.sub("\\s+", "", clause, 0, null), 0);
+  if (truth(plain)) {
+    return ((_t111) => truth(_t111) ? _t111 : plain.group(2))(plain.group(1));
+  }
+  return null;
+}
+function parse_message(text, today = null) {
+  let _;
+  let amounts;
+  let before;
+  let before_entries;
+  let breakdowns;
+  let c;
+  let clause;
+  let clause_log;
+  let clause_sources;
+  let clauses;
+  let contrast;
+  let date_value;
+  let dclause;
+  let dexplicit;
+  let dvalue;
+  let e;
+  let earlier;
+  let entries;
+  let entry_positions;
+  let explicit;
+  let extra;
+  let groups;
+  let i;
+  let index;
+  let inherited;
+  let is_query_clause;
+  let item;
+  let j;
+  let k;
+  let kind;
+  let label;
+  let labels;
+  let later;
+  let masked;
+  let meaningful;
+  let missing_amount;
+  let n;
+  let new_entries;
+  let next_date;
+  let next_explicit;
+  let next_masked;
+  let no_spend;
+  let nxt;
+  let only;
+  let only_little;
+  let original_clause;
+  let others;
+  let own_date;
+  let pos;
+  let problem;
+  let produced;
+  let produced_all;
+  let produced_now;
+  let pure;
+  let raw;
+  let remainder;
+  let result;
+  let share_entries;
+  let shares;
+  let shopping;
+  let stripped;
+  let target;
+  let targets;
+  let tm;
+  let total;
+  let total_entries;
+  let totals;
+  let trailing_dates;
+  let vague;
+  let w;
+  let word;
+  today = parse_date(((_t112) => truth(_t112) ? _t112 : local_today())(today));
+  raw = callm(((_t113) => truth(_t113) ? _t113 : "")(text), "strip", [], {});
+  result = pydict([["entries", []], ["problems", []], ["query", false]]);
+  if (truth((!truth(raw)))) {
+    return result;
+  }
+  if (truth((cmpv(len(raw), MAX_MESSAGE_CHARS) > 0))) {
+    callm(getitem(result, "problems"), "append", [("消息太长（超过 " + fmt(MAX_MESSAGE_CHARS, "") + " 字），请分几条发送，未记账。")], {});
+    return result;
+  }
+  raw = _normalize_input(raw);
+  if (truth((!truth(raw)))) {
+    return result;
+  }
+  if (truth(re.search("\\d,\\d{3}(?!\\d)", raw))) {
+    callm(getitem(result, "problems"), "append", ["金额里含千分位逗号（如 1,000），有歧义，请写成不带逗号的数字，未记账。"], {});
+    return result;
+  }
+  if (truth(DELETE_RE.search(raw, 0))) {
+    callm(getitem(result, "problems"), "append", ["删除或撤销暂不支持用聊天指令完成，未做任何修改。"], {});
+    return result;
+  }
+  raw = re.sub("一块儿", "一起", raw, 0, null);
+  clauses = (() => { const _c113 = []; for (const c of iter((CLAUSE_SPLIT_RE instanceof PyRegex ? CLAUSE_SPLIT_RE.split(raw) : S.split(CLAUSE_SPLIT_RE, raw)))) { if (!truth(callm(c, "strip", [], {}))) continue; _c113.push(callm(c, "strip", [], {})); } return _c113; })();
+  entries = [];
+  clause_sources = [];
+  missing_amount = [];
+  inherited = null;
+  clause_log = [];
+  index = 0;
+  while (truth((cmpv(index, len(clauses)) < 0))) {
+    clause = getitem(clauses, index);
+    index = add(index, 1);
+    original_clause = clause;
+    clause = _normalize_money_units(_normalize_width(clause));
+    is_query_clause = is_query(clause);
+    if (truth(is_query_clause)) {
+      setitem(result, "query", true);
+      stripped = clause;
+      for (word of iter(QUERY_WORDS)) {
+        stripped = callm(stripped, "replace", [word, " "], {});
+      }
+      if (truth((!truth(re.search("\\d", stripped))))) {
+        try {
+          _clause_date(stripped, today, null);
+        } catch (_ex) {
+          if (_ex.pytype === "ParseProblem" || _ex instanceof ParseProblem) {
+            let problem = _ex;
+            callm(getitem(result, "problems"), "append", [problem.reason], {});
+            continue;
+          }
+          else throw _ex;
+        }
+        if (truth((!truth(_cn_numeral_amounts(getitem(_clause_date(stripped, today, null), 1)))))) {
+          continue;
+        }
+      }
+      clause = stripped;
+    }
+    try {
+      const _t114 = Array.from(iter(_clause_date(clause, today, inherited)));
+      date_value = _t114[0];
+      masked = _t114[1];
+      explicit = _t114[2];
+      if (truth(explicit)) {
+        inherited = date_value;
+      }
+      if (truth(FOREIGN_RE.search(clause, 0))) {
+        { throw new ParseProblem(("「" + fmt(clause, "") + "」含外币，目前只支持人民币，未记账。")); }
+      }
+      if (truth(((_t116) => truth(_t116) ? ((_t115) => truth(_t115) ? _t115 : REFUND_WORD_RE.search(clause, 0))(INCOME_WORD_RE.search(clause, 0)) : _t116)(NOT_RECEIVED_RE.search(clause, 0)))) {
+        { throw new ParseProblem(callm(NOT_RECEIVED_MESSAGE, "format", [], {clause: original_clause})); }
+      }
+      if (truth(((_t118) => truth(_t118) ? ((_t117) => truth(_t117) ? (!truth(ARRIVAL_RE.search(clause, 0))) : _t117)(INCOME_WORD_RE.search(clause, 0)) : _t118)(UNUSED_ALLOWANCE_RE.search(clause, 0)))) {
+        { throw new ParseProblem(callm(UNUSED_ALLOWANCE_MESSAGE, "format", [], {clause: original_clause})); }
+      }
+      if (truth(NO_SPEND_RE.search(clause, 0))) {
+        contrast = re.search("(但是|但|不过|可是|然而)", masked);
+        if (truth(((_t119) => truth(_t119) ? _amounts(slice(masked, contrast.end(), null, null), clause) : _t119)(contrast))) {
+          { throw new ParseProblem(("「" + fmt(clause, "") + "」里还有其他金额，请拆开说明，例如「早饭没花钱，奶茶15」，未记账。")); }
+        }
+        no_spend = re.search("(没花钱|没有花钱|没消费|零支出)", masked);
+        if (truth(((_t120) => truth(_t120) ? _amounts(masked, clause) : _t120)(no_spend))) {
+          { throw new ParseProblem(("「" + fmt(clause, "") + "」里还有其他金额，请拆开说明，例如「早饭没花钱，奶茶15」，未记账。")); }
+        }
+        if (truth(((_t121) => truth(_t121) ? (!truth(re.search("(没花钱|没有花钱|没消费|零支出)", clause))) : _t121)(_amounts(masked, clause)))) {
+          { throw new ParseProblem(("「" + fmt(clause, "") + "」像是说没有花这笔钱，未记账。")); }
+        }
+        continue;
+      }
+      if (truth(((_t123) => truth(_t123) ? ((_t122) => truth(_t122) ? (cmpv(index, len(clauses)) < 0) : _t122)((!truth(AA_SHARE_RE.search(masked, 0)))) : _t123)((contains("AA", callm(clause, "upper", [], {})))))) {
+        nxt = _normalize_money_units(_normalize_width(getitem(clauses, index)));
+        if (truth(AA_SHARE_RE.search(nxt, 0))) {
+          index = add(index, 1);
+          const _t124 = Array.from(iter(_clause_date(nxt, today, date_value)));
+          next_date = _t124[0];
+          next_masked = _t124[1];
+          next_explicit = _t124[2];
+          if (truth(((_t125) => truth(_t125) ? (!eq(next_date, date_value)) : _t125)(next_explicit))) {
+            if (truth(explicit)) {
+              { throw new ParseProblem(("「" + fmt(nxt, "") + "」和前一句的日期不同，请拆开说明，未记账。")); }
+            }
+            date_value = next_date;
+            inherited = next_date;
+          }
+          clause = add(add(clause, "，"), nxt);
+          masked = add(add(masked, "，"), next_masked);
+        }
+      }
+      if (truth(((_t129) => truth(_t129) ? ((_t128) => truth(_t128) ? ((_t127) => truth(_t127) ? ((_t126) => truth(_t126) ? _t126 : (contains("买", clause)))(REFUND_WORD_RE.search(clause, 0)) : _t127)((!truth(NUMBER_RE.search(masked, 0)))) : _t128)((eq(getitem(getitem(entries, neg(1)), "type"), "退款"))) : _t129)(entries))) {
+        if (truth(_cn_numeral_amounts(TIME_RE.sub(_blank, masked, 0)))) {
+          { throw new ParseProblem(("「" + fmt(clause, "") + "」里的金额写法暂不支持（如中文数字、万/千），请改用阿拉伯数字，例如「晚饭18」，未记账。")); }
+        }
+        if (truth(re.search("(昨天|前天|上周|上个月).{0,6}(买|购|下单|消费)", clause))) {
+          setitem(getitem(entries, neg(1)), "date", today.isoformat());
+        }
+        setitem(getitem(entries, neg(1)), "note", clean_note(add(add(getitem(getitem(entries, neg(1)), "note"), "，"), clause)));
+        if (truth((eq(getitem(getitem(entries, neg(1)), "category"), "其他")))) {
+          setitem(getitem(entries, neg(1)), "category", classify(clause));
+        }
+        continue;
+      }
+      amounts = _amounts(masked, clause);
+      if (truth(((_t131) => truth(_t131) ? ((_t130) => truth(_t130) ? TIME_RE.search(masked, 0) : _t130)((!truth(is_query_clause))) : _t131)((!truth(amounts))))) {
+        remainder = TIME_RE.sub(" ", masked, 0);
+        remainder = re.sub("(早上|早晨|清晨|上午|中午|下午|傍晚|晚上|夜里|夜间|凌晨|深夜|今天|今日|昨天|昨日|大前天|前天|左右|前后|开始|的)", " ", remainder, 0, null);
+        only_little = all((() => { const _c131 = []; for (const tm of iter(TIME_RE.finditer(masked))) {  _c131.push(re.fullmatch("一\\s*点", tm.group(0))); } return _c131; })());
+        meaningful = re.sub("[\\W_]+", "", remainder, 0, re.UNICODE);
+        if (truth(((_t136) => truth(_t136) ? ((_t135) => truth(_t135) ? _t135 : ((_t134) => truth(_t134) ? _t134 : ((_t133) => truth(_t133) ? _t133 : ((_t132) => truth(_t132) ? _t132 : meaningful)(INCOME_WORD_RE.search(clause, 0)))(REFUND_WORD_RE.search(clause, 0)))(PURCHASE_RE.search(clause, 0)))(any_((() => { const _c131 = []; for (const w of iter(TRIGGERS)) {  _c131.push((contains(w, clause))); } return _c131; })())) : _t136)((!truth(only_little))))) {
+          { throw new ParseProblem(("「" + fmt(original_clause, "") + "」只写了时间，没写清楚金额，请用阿拉伯数字标明金额，例如「晚上8点晚饭25元」；如果 8 是金额，请写成「晚饭8元」，未记账。")); }
+        }
+      }
+      if (truth(((_t137) => truth(_t137) ? (!contains("AA", callm(clause, "upper", [], {}))) : _t137)((!truth(amounts))))) {
+        if (truth((!truth(is_query_clause)))) {
+          pure = _pure_date_clause(original_clause, today);
+          if (truth(((pure !== null)))) {
+            callm(clause_log, "append", [PyTuple.from(["date", original_clause, getitem(pure, 0), getitem(pure, 1), len(entries), 0])], {});
+            continue;
+          }
+          vague = _vague_date_word(original_clause);
+          if (truth(vague)) {
+            callm(clause_log, "append", [PyTuple.from(["vague", vague, null, false, len(entries), 0])], {});
+            continue;
+          }
+        }
+        label = (truth(is_query_clause) ? null : _missing_amount_label(original_clause));
+        if (truth(label)) {
+          callm(missing_amount, "append", [label], {});
+        }
+        continue;
+      }
+      new_entries = _parse_clause(clause, date_value, masked, amounts);
+      callm(clause_sources, "append", [PyTuple.from([original_clause, len(new_entries)])], {});
+      if (truth(new_entries)) {
+        own_date = ((_t138) => truth(_t138) ? _t138 : ((inherited !== null)))(explicit);
+        callm(clause_log, "append", [PyTuple.from(["entry", original_clause, date_value, own_date, len(entries), len(new_entries)])], {});
+        vague = _vague_date_word(original_clause, true);
+        if (truth(((_t139) => truth(_t139) ? (!truth(explicit)) : _t139)(vague))) {
+          callm(clause_log, "append", [PyTuple.from(["vague", vague, null, false, len(entries), 0])], {});
+        }
+        extra = _extra_item_label(original_clause);
+        if (truth(((_t140) => truth(_t140) ? (!contains("AA", callm(clause, "upper", [], {}))) : _t140)(extra))) {
+          callm(missing_amount, "append", [extra], {});
+        }
+      }
+      if (truth(((_t143) => truth(_t143) ? ((_t142) => truth(_t142) ? ((_t141) => truth(_t141) ? NOT_RECEIVED_FOLLOW_RE.search(callm(getitem(clauses, index), "strip", [], {}), 0) : _t141)((cmpv(index, len(clauses)) < 0)) : _t142)((contains(getitem(getitem(new_entries, neg(1)), "type"), PyTuple.from(["收入", "退款"])))) : _t143)(new_entries))) {
+        { throw new ParseProblem(callm(NOT_RECEIVED_MESSAGE, "format", [], {clause: add(add(original_clause, "，"), callm(getitem(clauses, index), "strip", [], {}))})); }
+      }
+      if (truth((!eq(clause, original_clause)))) {
+        for (item of iter(new_entries)) {
+          if (truth((eq(getitem(item, "note"), clean_note(clause))))) {
+            setitem(item, "note", clean_note(original_clause));
+          }
+        }
+      }
+      callm(entries, "extend", [new_entries], {});
+    } catch (_ex) {
+      if (_ex.pytype === "ParseProblem" || _ex instanceof ParseProblem) {
+        let problem = _ex;
+        callm(getitem(result, "problems"), "append", [problem.reason], {});
+      }
+      else throw _ex;
+    }
+  }
+  if (truth(((_t144) => truth(_t144) ? (!truth(getitem(result, "problems"))) : _t144)((cmpv(len(entries), 1) > 0)))) {
+    produced = (() => { const _c144 = []; for (const [c, n] of iter(clause_sources)) { if (!truth(n)) continue; _c144.push(c); } return _c144; })();
+    totals = (() => { const _c144 = []; for (const c of iter(produced)) { if (!truth(((_t145) => truth(_t145) ? (!truth(BREAKDOWN_RE.search(c, 0))) : _t145)(GENERIC_TOTAL_RE.search(c, 0)))) continue; _c144.push(c); } return _c144; })();
+    breakdowns = (() => { const _c145 = []; for (const c of iter(produced)) { if (!truth(BREAKDOWN_RE.search(c, 0))) continue; _c145.push(c); } return _c145; })();
+    if (truth(((_t146) => truth(_t146) ? (cmpv(len(totals), len(produced)) < 0) : _t146)(totals))) {
+      callm(getitem(result, "problems"), "append", [callm(DOUBLE_COUNT_MESSAGE, "format", [], {clause: getitem(totals, 0)})], {});
+    } else {
+      if (truth(breakdowns)) {
+        callm(getitem(result, "problems"), "append", [callm(DOUBLE_COUNT_MESSAGE, "format", [], {clause: getitem(breakdowns, 0)})], {});
+      }
+    }
+  }
+  if (truth(((_t147) => truth(_t147) ? (!truth(getitem(result, "problems"))) : _t147)(entries))) {
+    vague = (() => { const _c147 = []; for (const [kind, c, _, , , ] of iter(clause_log)) { if (!truth((eq(kind, "vague")))) continue; _c147.push(c); } return _c147; })();
+    if (truth(vague)) {
+      callm(getitem(result, "problems"), "append", [callm(VAGUE_DATE_MESSAGE, "format", [], {word: getitem(vague, 0)})], {});
+    }
+  }
+  if (truth(((_t148) => truth(_t148) ? (!truth(getitem(result, "problems"))) : _t148)(entries))) {
+    entry_positions = (() => { const _c148 = []; for (const [i, item] of iter(enumerate_(clause_log))) { if (!truth((eq(getitem(item, 0), "entry")))) continue; _c148.push(i); } return _c148; })();
+    for ([pos, [kind, dclause, dvalue, dexplicit, before, _]] of iter(enumerate_(clause_log))) {
+      if (truth((!eq(kind, "date")))) {
+        continue;
+      }
+      later = (() => { const _c148 = []; for (const i of iter(entry_positions)) { if (!truth((cmpv(i, pos) > 0))) continue; _c148.push(i); } return _c148; })();
+      earlier = (() => { const _c148 = []; for (const i of iter(entry_positions)) { if (!truth((cmpv(i, pos) < 0))) continue; _c148.push(i); } return _c148; })();
+      if (truth(((_t149) => truth(_t149) ? _t149 : (!truth(earlier)))(later))) {
+        if (truth(((_t151) => truth(_t151) ? ((_t150) => truth(_t150) ? dexplicit : _t150)(earlier) : _t151)(later))) {
+          before_entries = (() => { const _c151 = []; for (const i of iter(earlier)) {  _c151.push(getitem(clause_log, i)); } return _c151; })();
+          if (truth(any_((() => { const _c151 = []; for (const e of iter(before_entries)) {  _c151.push((!eq(getitem(e, 2), dvalue))); } return _c151; })()))) {
+            callm(getitem(result, "problems"), "append", [callm(DATE_CONFLICT_MESSAGE, "format", [], {clause: dclause})], {});
+            break;
+          }
+        }
+        continue;
+      }
+      if (truth((!truth(dexplicit)))) {
+        continue;
+      }
+      trailing_dates = (() => { const _c151 = new PySet(); for (const [k, item] of iter(enumerate_(clause_log))) { if (!truth(((_t153) => truth(_t153) ? ((_t152) => truth(_t152) ? (!truth((() => { const _c151 = []; for (const j of iter(entry_positions)) { if (!truth((cmpv(j, k) > 0))) continue; _c151.push(j); } return _c151; })())) : _t152)(getitem(item, 3)) : _t153)((eq(getitem(item, 0), "date"))))) continue; _c151.add(getitem(item, 2)); } return _c151; })();
+      if (truth((cmpv(len(trailing_dates), 1) > 0))) {
+        callm(getitem(result, "problems"), "append", [callm(DATE_CONFLICT_MESSAGE, "format", [], {clause: dclause})], {});
+        break;
+      }
+      targets = (() => { const _c153 = []; for (const i of iter(earlier)) {  _c153.push(getitem(clause_log, i)); } return _c153; })();
+      total = sum_((() => { const _c153 = []; for (const e of iter(targets)) {  _c153.push(getitem(e, 5)); } return _c153; })());
+      if (truth(((_t154) => truth(_t154) ? _t154 : (cmpv(len(targets), 1) > 0))((cmpv(total, 1) > 0)))) {
+        callm(getitem(result, "problems"), "append", [("「" + fmt(dclause, "") + "」写在后面，但前面有多笔记录，不确定它指哪一笔，未记账。请把日期写在对应的那一笔前面，例如「昨天午饭20」。")], {});
+        break;
+      }
+      target = getitem(targets, 0);
+      if (truth(((_t155) => truth(_t155) ? (!eq(getitem(target, 2), dvalue)) : _t155)(getitem(target, 3)))) {
+        callm(getitem(result, "problems"), "append", [callm(DATE_CONFLICT_MESSAGE, "format", [], {clause: dclause})], {});
+        break;
+      }
+      for (item of iter(slice(entries, getitem(target, 4), add(getitem(target, 4), getitem(target, 5)), null))) {
+        setitem(item, "date", dvalue.isoformat());
+      }
+    }
+    if (truth((!truth(getitem(result, "problems"))))) {
+    }
+  }
+  if (truth(((_t156) => truth(_t156) ? (!truth(getitem(result, "problems"))) : _t156)((cmpv(len(entries), 1) > 0)))) {
+    produced = (() => { const _c156 = []; for (const [c, n] of iter(clause_sources)) { if (!truth(n)) continue; _c156.push(PyTuple.from([c, n])); } return _c156; })();
+    groups = (() => { const _c156 = []; for (const [c, _] of iter(produced)) { if (!truth(((_t157) => truth(_t157) ? (!contains("AA", callm(c, "upper", [], {}))) : _t157)(GROUP_TOTAL_RE.search(c, 0)))) continue; _c156.push(c); } return _c156; })();
+    if (truth(((_t158) => truth(_t158) ? (cmpv(len(produced), 1) > 0) : _t158)(groups))) {
+      others = (() => { const _c158 = []; for (const [c, _] of iter(produced)) { if (!truth((!contains(c, groups)))) continue; _c158.push(c); } return _c158; })();
+      shares = (() => { const _c158 = []; for (const c of iter(others)) { if (!truth(OWN_SHARE_RE.search(c, 0))) continue; _c158.push(c); } return _c158; })();
+      if (truth(((_t159) => truth(_t159) ? (eq(len(shares), 1)) : _t159)((eq(len(produced), 2))))) {
+        share_entries = (() => { const _c159 = []; for (const e of iter(entries)) { if (!truth((eq(getitem(e, "note"), clean_note(getitem(shares, 0)))))) continue; _c159.push(e); } return _c159; })();
+        total_entries = (() => { const _c159 = []; for (const e of iter(entries)) { if (!truth((eq(getitem(e, "note"), clean_note(getitem(groups, 0)))))) continue; _c159.push(e); } return _c159; })();
+        if (truth(((_t161) => truth(_t161) ? ((_t160) => truth(_t160) ? (cmpv(new Decimal(getitem(getitem(share_entries, 0), "amount")), new Decimal(getitem(getitem(total_entries, 0), "amount"))) <= 0) : _t160)((eq(len(total_entries), 1))) : _t161)((eq(len(share_entries), 1))))) {
+          entries = share_entries;
+          for (item of iter(clause_log)) {
+          }
+        } else {
+          callm(getitem(result, "problems"), "append", [callm(SHARED_COST_MESSAGE, "format", [], {total: getitem(groups, 0)})], {});
+        }
+      } else {
+        callm(getitem(result, "problems"), "append", [callm(SHARED_COST_MESSAGE, "format", [], {total: getitem(groups, 0)})], {});
+      }
+    }
+    if (truth(((_t162) => truth(_t162) ? (cmpv(len(entries), 1) > 0) : _t162)((!truth(getitem(result, "problems")))))) {
+      produced_now = (() => { const _c162 = []; for (const [c, n] of iter(clause_sources)) { if (!truth(n)) continue; _c162.push(c); } return _c162; })();
+      shopping = (() => { const _c162 = []; for (const c of iter(produced_now)) { if (!truth(GENERIC_SHOPPING_RE.search(c, 0))) continue; _c162.push(c); } return _c162; })();
+      if (truth(((_t163) => truth(_t163) ? (cmpv(len(produced_now), 1) > 0) : _t163)(shopping))) {
+        callm(getitem(result, "problems"), "append", [callm(GENERIC_SHOPPING_MESSAGE, "format", [], {clause: getitem(shopping, 0)})], {});
+      }
+    }
+  }
+  if (truth(((_t164) => truth(_t164) ? (!truth(getitem(result, "problems"))) : _t164)(entries))) {
+    produced_all = (() => { const _c164 = []; for (const [c, n] of iter(clause_sources)) { if (!truth(n)) continue; _c164.push(c); } return _c164; })();
+    if (truth((eq(len(produced_all), 1)))) {
+      only = getitem(produced_all, 0);
+      if (truth(((_t167) => truth(_t167) ? ((_t166) => truth(_t166) ? ((_t165) => truth(_t165) ? all((() => { const _c164 = []; for (const e of iter(entries)) {  _c164.push((eq(getitem(e, "type"), "支出"))); } return _c164; })()) : _t165)((!truth(OWN_SHARE_RE.search(only, 0)))) : _t166)((!contains("AA", callm(only, "upper", [], {})))) : _t167)(GROUP_TOTAL_RE.search(only, 0)))) {
+        callm(getitem(result, "problems"), "append", [callm(SHARED_TOTAL_ALONE_MESSAGE, "format", [], {clause: only})], {});
+      }
+    }
+  }
+  if (truth(((_t169) => truth(_t169) ? ((_t168) => truth(_t168) ? (!truth(getitem(result, "problems"))) : _t168)(missing_amount) : _t169)(entries))) {
+    labels = callm("、", "join", [fromkeys(missing_amount)], {});
+    callm(getitem(result, "problems"), "append", [("「" + fmt(labels, "") + "」还没写金额，这条消息没有记账。请补上金额后整条再发一次，或者只发已经写了金额的部分。")], {});
+  }
+  if (truth((cmpv(len(entries), MAX_ENTRIES_PER_MESSAGE) > 0))) {
+    callm(getitem(result, "problems"), "append", [("一条消息最多记 " + fmt(MAX_ENTRIES_PER_MESSAGE, "") + " 笔，请分几条发送，未记账。")], {});
+  }
+  setitem(result, "entries", entries);
+  return result;
+}
+function fallback_parse(text, today = null) {
+  let parsed;
+  parsed = parse_message(text, today);
+  if (truth(getitem(parsed, "problems"))) {
+    return [];
+  }
+  return getitem(parsed, "entries");
+}
+function is_query(text) {
+  let word;
+  return any_((() => { const _c169 = []; for (const word of iter(QUERY_WORDS)) {  _c169.push((contains(word, text))); } return _c169; })());
+}
+function add_one_month(date_value) {
+  let day;
+  let month;
+  let year;
+  if (truth((eq(date_value.month, 12)))) {
+    const _t170 = Array.from(iter(PyTuple.from([add(date_value.year, 1), 1])));
+    year = _t170[0];
+    month = _t170[1];
+  } else {
+    const _t171 = Array.from(iter(PyTuple.from([date_value.year, add(date_value.month, 1)])));
+    year = _t171[0];
+    month = _t171[1];
+  }
+  day = min_(date_value.day, getitem(monthrange(year, month), 1));
+  return new PyDate(year, month, day);
+}
+function _add_months(date_value, months) {
+  let day;
+  let month;
+  let total;
+  let year;
+  total = add(sub(date_value.month, 1), months);
+  year = add(date_value.year, floordiv(total, 12));
+  month = add(mod(total, 12), 1);
+  day = min_(date_value.day, getitem(monthrange(year, month), 1));
+  return new PyDate(year, month, day);
+}
+function _period_totals(entries, start, end, carried) {
+  let income;
+  let item;
+  let period;
+  let refunds;
+  let spent;
+  period = (() => { const _c171 = []; for (const item of iter(entries)) { if (!truth(((_t172) => (cmpv(start, _t172) <= 0 && cmpv(_t172, end) < 0))(getitem(item, "date")))) continue; _c171.push(item); } return _c171; })();
+  income = add(carried, sum_((() => { const _c172 = []; for (const item of iter(period)) { if (!truth((eq(getitem(item, "type"), "收入")))) continue; _c172.push(getitem(item, "amount")); } return _c172; })(), new Decimal("0")));
+  spent = sum_((() => { const _c172 = []; for (const item of iter(period)) { if (!truth((eq(getitem(item, "type"), "支出")))) continue; _c172.push(getitem(item, "amount")); } return _c172; })(), new Decimal("0"));
+  refunds = sum_((() => { const _c172 = []; for (const item of iter(period)) { if (!truth((eq(getitem(item, "type"), "退款")))) continue; _c172.push(getitem(item, "amount")); } return _c172; })(), new Decimal("0"));
+  return PyTuple.from([income, spent, refunds]);
+}
+function calculate_summary(entries, today) {
+  let anchor;
+  let balance;
+  let carried;
+  let daily;
+  let days_left;
+  let end;
+  let income;
+  let index;
+  let item;
+  let months;
+  let p_end;
+  let p_start;
+  let refunds;
+  let spent;
+  let start;
+  let starts;
+  today = parse_date(today);
+  starts = sorted_((() => { const _c172 = []; for (const item of iter(entries)) { if (!truth(((_t174) => truth(_t174) ? ((_t173) => truth(_t173) ? (cmpv(getitem(item, "date"), today) <= 0) : _t173)((eq(getitem(item, "category"), "生活费"))) : _t174)((eq(getitem(item, "type"), "收入"))))) continue; _c172.push(getitem(item, "date")); } return _c172; })(), null);
+  if (truth((!truth(starts)))) {
+    return null;
+  }
+  anchor = getitem(starts, 0);
+  months = 0;
+  while (truth((cmpv(_add_months(anchor, add(months, 1)), today) <= 0))) {
+    months = add(months, 1);
+  }
+  start = _add_months(anchor, months);
+  end = _add_months(anchor, add(months, 1));
+  carried = new Decimal("0");
+  for (index of iter(range_(months))) {
+    p_start = _add_months(anchor, index);
+    p_end = _add_months(anchor, add(index, 1));
+    const _t175 = Array.from(iter(_period_totals(entries, p_start, p_end, carried)));
+    income = _t175[0];
+    spent = _t175[1];
+    refunds = _t175[2];
+    carried = add(sub(income, spent), refunds);
+  }
+  const _t176 = Array.from(iter(_period_totals(entries, start, end, carried)));
+  income = _t176[0];
+  spent = _t176[1];
+  refunds = _t176[2];
+  balance = add(sub(income, spent), refunds);
+  days_left = max_(sub(end, today).days, 0);
+  daily = (truth(days_left) ? div(balance, new Decimal(days_left)) : new Decimal("0"));
+  return pydict([["start", start], ["end", end], ["income", income], ["spent", spent], ["refunds", refunds], ["balance", balance], ["days_left", days_left], ["daily", daily], ["carried", carried], ["rolled", (cmpv(months, 0) > 0)]]);
+}
+function month_spending(entries, today) {
+  let date_value;
+  let item;
+  let refunds;
+  let spent;
+  today = parse_date(today);
+  spent = new Decimal("0");
+  refunds = new Decimal("0");
+  for (item of iter(entries)) {
+    date_value = parse_date(getitem(item, "date"));
+    if (truth(((_t178) => truth(_t178) ? ((_t177) => truth(_t177) ? (cmpv(date_value, today) <= 0) : _t177)((eq(date_value.month, today.month))) : _t178)((eq(date_value.year, today.year))))) {
+      if (truth((eq(getitem(item, "type"), "支出")))) {
+        spent = add(spent, getitem(item, "amount"));
+      } else {
+        if (truth((eq(getitem(item, "type"), "退款")))) {
+          refunds = add(refunds, getitem(item, "amount"));
+        }
+      }
+    }
+  }
+  return pydict([["spent", spent], ["refunds", refunds]]);
+}
+let MAX_ENTRIES_PER_LEDGER = 5000;
+function _for_summary(entries) {
+  let e;
+  return (() => { const _c178 = []; for (const e of iter(entries)) {  _c178.push(pydict([["date", parse_date(getitem(e, "date"))], ["type", getitem(e, "type")], ["amount", new Decimal(str(getitem(e, "amount")))], ["category", getitem(e, "category")], ["note", getitem(e, "note")]])); } return _c178; })();
+}
+function summary_line(entries, today) {
+  let line;
+  let m;
+  let s;
+  s = calculate_summary(_for_summary(entries), today);
+  if (truth(((s === null)))) {
+    m = month_spending(_for_summary(entries), today);
+    return ("还没有生活费收入记录，本月已花 ¥" + fmt(getitem(m, "spent"), ".2f") + "，退款 ¥" + fmt(getitem(m, "refunds"), ".2f") + "。记一笔生活费可开启本期，比如「生活费3000到了」。");
+  }
+  line = ("本期已花 ¥" + fmt(getitem(s, "spent"), ".2f") + "，退款 ¥" + fmt(getitem(s, "refunds"), ".2f") + "，剩余 ¥" + fmt(getitem(s, "balance"), ".2f") + "，距下期 " + fmt(getitem(s, "days_left"), "") + " 天，日均可用 ¥" + fmt(getitem(s, "daily"), ".2f") + "。");
+  if (truth(callm(s, "get", ["carried"], {}))) {
+    line = add(line, ("（含上期结转 ¥" + fmt(getitem(s, "carried"), ".2f") + "）"));
+  }
+  return line;
+}
+function handle_text(entries, text, today = null) {
+  let e;
+  let lines;
+  let parsed;
+  let recorded;
+  today = ((_t179) => truth(_t179) ? _t179 : local_today())(today);
+  text = callm(((_t180) => truth(_t180) ? _t180 : "")(text), "strip", [], {});
+  if (truth((!truth(text)))) {
+    return PyTuple.from(["Hi, I'm LedgerTalk, your bookkeeping agent. Try: 生活费3000到了 / 买零食12.53晚饭18 / 还剩多少", entries, false]);
+  }
+  if (truth((cmpv(len(text), MAX_MESSAGE_CHARS) > 0))) {
+    return PyTuple.from([("消息太长（超过 " + fmt(MAX_MESSAGE_CHARS, "") + " 字），请分几条发送，未记账。"), entries, false]);
+  }
+  parsed = parse_message(text, today);
+  if (truth(getitem(parsed, "problems"))) {
+    return PyTuple.from([callm("\n", "join", [getitem(parsed, "problems")], {}), entries, false]);
+  }
+  recorded = getitem(parsed, "entries");
+  if (truth((!truth(recorded)))) {
+    if (truth(getitem(parsed, "query"))) {
+      return PyTuple.from([summary_line(entries, today), entries, false]);
+    }
+    return PyTuple.from(["没识别到金额，未记账。试试「晚饭18」这样的说法。", entries, false]);
+  }
+  if (truth((cmpv(add(len(entries), len(recorded)), MAX_ENTRIES_PER_LEDGER) > 0))) {
+    return PyTuple.from(["账本记录数已达上限，未记账。", entries, false]);
+  }
+  entries = add(entries, recorded);
+  lines = (() => { const _c180 = []; for (const e of iter(recorded)) {  _c180.push(("已记录：" + fmt(getitem(e, "type"), "") + " ¥" + fmt(getitem(e, "amount"), "") + " " + fmt(getitem(e, "category"), "") + "｜" + fmt(getitem(e, "note"), ""))); } return _c180; })();
+  if (truth(((_t181) => truth(_t181) ? _t181 : getitem(parsed, "query"))(((calculate_summary(_for_summary(entries), today) !== null))))) {
+    callm(lines, "append", [summary_line(entries, today)], {});
+  }
+  return PyTuple.from([callm("\n", "join", [lines], {}), entries, true]);
+}
+
+
+return { handle_text };
+})();
+</script>
+<script>
+// demo.html UI. Parsing and replies come from the same rule parser as the
+// hosted agent (agentverse_paste.py handle_text), transpiled to JavaScript.
+let entries = [];
+const chat = document.getElementById('chat');
+function add(text, who){const d=document.createElement('div');d.className='msg '+who;d.textContent=text;chat.appendChild(d);chat.scrollTop=chat.scrollHeight;}
+function handle(text){
+  text = text.trim(); if(!text) return;
+  add(text, 'me');
+  let reply;
+  try {
+    const r = LT.handle_text(entries, text, null);
+    reply = r[0]; entries = r[1];
+  } catch (e) {
+    reply = '解析出错，未记账。';
+  }
+  add(reply, 'bot');
+}
+const demos=['生活费3000到了','买零食12.53晚饭18','退款20，昨天买的零食退了','和室友AA晚饭60，我付了30','两人一共花了60，我付了30','文具，奶茶12','去年12月28日午饭20','还剩多少'];
 const chips=document.getElementById('chips');
 demos.forEach(d=>{const b=document.createElement('button');b.className='chip';b.textContent=d;b.onclick=()=>handle(d);chips.appendChild(b);});
 document.getElementById('form').onsubmit=e=>{e.preventDefault();const i=document.getElementById('input');handle(i.value);i.value='';};
 add("Hi, I'm LedgerTalk. Tap a demo chip below, or type your own expense.",'bot');
 </script>
+
 </body>
 </html>

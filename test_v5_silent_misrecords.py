@@ -208,7 +208,8 @@ class SharedCostTests(V5Base):
             self.assertRejected(text, "重复计算")
 
     def test_single_totals_and_aa_unchanged(self):
-        self.assertRecorded("两人一共花了60", [("2026-12-30", "支出", "60")])
+        # v6: a shared total on its own no longer silently records the full amount.
+        self.assertRejected("两人一共花了60", "多人合计")
         self.assertRecorded("买东西花了80", [("2026-12-30", "支出", "80")])
         self.assertRecorded("买东西花了80，谢谢", [("2026-12-30", "支出", "80")])
         self.assertRecorded("AA晚饭60，我付了30", [("2026-12-30", "支出", "30")])
