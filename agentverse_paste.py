@@ -233,6 +233,10 @@ def _spaced(word):
     return r"\s*".join(re.escape(c) for c in word)
 
 
+_NOT_WEEKDAY_TAIL = (
+    r"(?!(?<=一)\s*(?:共|起|样|樣|直|般|下|些|致|定|边|邊|切|向|路|同))"
+    r"(?!(?<=天)\s*(?:气|氣|冷|热|熱|黑|亮|晴|阴|陰))"
+)
 _REL_WEEK_RE = re.compile(
     r"(?P<prefix>" + "|".join(_spaced(w) for w in (
         "下下", "下次", "下", "次", "来", "來",
@@ -242,6 +246,7 @@ _REL_WEEK_RE = re.compile(
     + r"(?:" + "|".join(_spaced(w) for w in ("星期", "礼拜", "禮拜", "周", "週")) + r")"
     + r"(?:\s*(?:(?P<day>[一二三四五六日天末])|"
     + r"(?P<num>[1-7])(?![\d.])(?!\s*(?:元|块|塊|毛|角|分|杯|个|份|瓶))))?"
+    + _NOT_WEEKDAY_TAIL
 )
 _WEEKDAY_NUM = {
     "一": 0, "二": 1, "三": 2, "四": 3, "五": 4, "六": 5, "日": 6, "天": 6,
@@ -283,6 +288,7 @@ def _relative_weekdays(text, today):
 _BARE_WEEK_RE = re.compile(
     r"(?:" + "|".join(_spaced(w) for w in ("星期", "礼拜", "禮拜", "周", "週")) + r")"
     + r"\s*(?P<day>[一二三四五六日天末])"
+    + _NOT_WEEKDAY_TAIL
 )
 
 
@@ -399,7 +405,7 @@ def _convert_money_segment(text):
         total = value
 
         def add_fen(index, total_value, allow_bare):
-            fen = take(r"\s*(?:零|〇)?\s*(" + num + r")\s*分(?![钟鐘之])", index)
+            fen = take(r"\s*(?:零|〇)?\s*(" + num + r")\s*分(?![钟鐘之])(?!\s*(?![钱錢])[\u4e00-\u9fff])", index)
             if fen and not fen.group(0).lstrip().startswith("分"):
                 return total_value + Decimal(fen.group(1)) / 100, fen.end()
             if allow_bare:
@@ -409,7 +415,7 @@ def _convert_money_segment(text):
             return total_value, index
 
         yuan = take(r"\s*(?:元|块|塊)(?:钱|錢)?(?!旦)", i)
-        jiao_word = r"\s*(" + num + r")\s*(?:毛|角)"
+        jiao_word = r"\s*(" + num + r")\s*(?:毛|角)(?!\s*(?![钱錢])[\u4e00-\u9fff])"
         if yuan:
             j = yuan.end()
             half = take(r"\s*半", j)
@@ -421,7 +427,7 @@ def _convert_money_segment(text):
                 total = value + Decimal(jiao.group(1)) / 10
                 total, end = add_fen(jiao.end(), total, True)
             else:
-                fen = take(r"\s*(?:零|〇)?\s*(" + num + r")\s*分(?![钟鐘之])", j)
+                fen = take(r"\s*(?:零|〇)?\s*(" + num + r")\s*分(?![钟鐘之])(?!\s*(?![钱錢])[\u4e00-\u9fff])", j)
                 if fen:
                     total = value + Decimal(fen.group(1)) / 100
                     end = fen.end()
@@ -431,8 +437,8 @@ def _convert_money_segment(text):
                         total = value + Decimal(bare.group(1)) / 10
                         end = bare.end()
         else:
-            jiao = take(r"\s*(?:毛|角)", i)
-            fen = take(r"\s*分(?![钟鐘之])", i)
+            jiao = take(r"\s*(?:毛|角)(?!\s*(?![钱錢])[\u4e00-\u9fff])", i)
+            fen = take(r"\s*分(?![钟鐘之])(?!\s*(?![钱錢])[\u4e00-\u9fff])", i)
             if jiao:
                 total = value / 10
                 total, end = add_fen(jiao.end(), total, True)
@@ -707,6 +713,9 @@ def _normalize_input(text):
     return _JOIN_DATE_RE.sub(join_date, text).strip()
 
 
+_YEAR_WORD_BEFORE_RE = re.compile(r"(去年|前年)\s*的?\s*$")
+
+
 def _clause_date(clause, today, inherited):
     """Return (date, masked_clause, explicit). Raises ParseProblem for bad dates."""
     clause = _strip_format_chars(clause)
@@ -723,10 +732,19 @@ def _clause_date(clause, today, inherited):
     else:
         md = MONTH_DAY_RE.search(masked)
         if md:
+            year = today.year
+            # "去年12月28日" / "前年的12月28日": a year word right before the month/day.
+            year_word = _YEAR_WORD_BEFORE_RE.search(masked[:md.start()])
+            if year_word:
+                year -= 2 if year_word.group(1) == "前年" else 1
             try:
-                explicit = dt.date(today.year, int(md.group(1)), int(md.group(2)))
+                explicit = dt.date(year, int(md.group(1)), int(md.group(2)))
             except ValueError:
                 raise ParseProblem(f"日期「{md.group(0).strip()}」不存在，未记账。")
+            if year_word and explicit > today:
+                raise ParseProblem(
+                    f"「{year_word.group(1)}{md.group(0).strip()}」在今天之后，日期有矛盾，未记账。"
+                )
             if explicit > today and today.month <= 2 and explicit.month >= 11:
                 # 年初补记上一年年底的账：按上一年处理。
                 explicit = explicit.replace(year=today.year - 1)
@@ -905,6 +923,26 @@ def _parse_clause(clause, date_value, masked, amounts):
             raise ParseProblem(f"「{clause}」里有没识别出用途的金额，请拆开说明，例如「晚饭18，买伞30」，未记账。")
         return entries
 
+    # "两人一共60我付了30" in one clause: record only the user's own share.
+    if amounts and GROUP_TOTAL_RE.search(clause) and "AA" not in clause.upper():
+        share = _OWN_SHARE_AMOUNT_RE.search(masked)
+        values = [a[2] for a in amounts]
+        # No own share in this clause: it may be in another clause, which the
+        # shared-cost checks in parse_message handle.
+        if not OWN_SHARE_RE.search(clause) and len(amounts) == 1:
+            # "两人一共60" has no spending verb; still treat it as the group total.
+            if not any(word in clause for word in TRIGGERS) and not PURCHASE_RE.search(clause):
+                return [_entry(date_value, "支出", amounts[0][2], classify(clause), clause)]
+        elif share and len(amounts) == 2:
+            value = _check_share(share.group(1), clause)
+            # The total is the amount that is not the user's share.
+            totals = [a[2] for a in amounts if not (a[0] >= share.start(1) and a[1] <= share.end(1))]
+            if len(totals) == 1 and value <= totals[0]:
+                return [_entry(date_value, "支出", value, classify(clause), clause)]
+            raise ParseProblem(SHARED_TOTAL_ALONE_MESSAGE.format(clause=clause))
+        elif OWN_SHARE_RE.search(clause) or len(amounts) > 1:
+            raise ParseProblem(SHARED_TOTAL_ALONE_MESSAGE.format(clause=clause))
+
     # Amount before the keyword, e.g. 20元晚饭.
     if amounts and any(word in clause for word in TRIGGERS):
         if len(amounts) == 1:
@@ -938,7 +976,9 @@ DAYS_AGO_RE = re.compile(
 )
 # Relative periods that do not name one day. Recording them as today is wrong.
 VAGUE_DATE_RE = re.compile(
-    r"上上?(?:个|個)?(?:周|週|星期|礼拜|禮拜)(?![一二三四五六日天末\d末])"
+    r"上上?(?:个|個)?(?:周|週|星期|礼拜|禮拜)(?!\s*(?:[二三四五六日末]|[1-7]\b"
+    r"|一(?!\s*(?:共|起|样|樣|直|般|下|些|致|定|边|邊|切|向|路|同))"
+    r"|天(?!\s*(?:气|氣|冷|热|熱|黑|亮|晴|阴|陰))))"
     r"|上上?(?:个|個)?月"
     r"|去年|前年"
     r"|前几天|前幾天|几天前|幾天前|前些天|前些日子|前阵子|前陣子"
@@ -988,11 +1028,19 @@ def _pure_date_clause(clause, today):
     rest = DAYS_AGO_RE.sub(" ", rest)
     rest = FULL_DATE_RE.sub(" ", rest)
     rest = MONTH_DAY_RE.sub(" ", rest)
+    if MONTH_DAY_RE.search(_normalize_chinese_dates(_strip_format_chars(clause))):
+        rest = re.sub(r"去年|前年", " ", rest)
     rest = _DATE_FILLER_RE.sub(" ", rest)
     rest = re.sub(r"[\s，,。.!！?？~～]+", "", rest)
     if rest:
         return None
     return date_value, explicit
+
+
+_MONTH_DAY_AFTER_RE = re.compile(
+    r"\s*的?\s*(?:\d{1,2}|[零〇○一二两兩三四五六七八九十]+)\s*月\s*"
+    r"(?:\d{1,2}|[零〇○一二两兩三四五六七八九十廿]+)\s*[日号號]?"
+)
 
 
 def _vague_date_word(clause, at_edge_only=False):
@@ -1002,6 +1050,9 @@ def _vague_date_word(clause, at_edge_only=False):
         after = clause[m.end():].strip()
         if before.endswith(("买", "買", "订", "订阅")) or after.startswith(("刊", "的报纸", "的杂志")):
             continue
+        # "去年12月28日" names one day; _clause_date resolves it.
+        if m.group(0) in ("去年", "前年") and _MONTH_DAY_AFTER_RE.match(clause[m.end():]):
+            continue
         if at_edge_only:
             lead = re.sub(r"^(?:我|在|是)", "", before)
             tail = re.sub(r"(?:的|了)$", "", after)
@@ -1010,6 +1061,13 @@ def _vague_date_word(clause, at_edge_only=False):
         return m.group(0)
     return None
 
+
+# "生活费没用20" / "工资没有用300": negated use is neither income nor a stated expense.
+UNUSED_ALLOWANCE_RE = re.compile(r"(没用|沒用|没有用|沒有用|还没用|還没用|未用|没动用|没有动用)")
+UNUSED_ALLOWANCE_MESSAGE = (
+    "「{clause}」像是说这笔钱没有用掉，不是收入，也没说花了多少，未记账。"
+    "如果是花掉的钱，请写成「生活费花了20」；如果是收到的钱，请写成「生活费到了3000」。"
+)
 
 # Spending verbs that turn an income word into an expense ("生活费用了20").
 SPENT_VERB_RE = re.compile(r"(用了|用掉|用完|用出去|花掉|花光|消费了|花费)")
@@ -1023,6 +1081,12 @@ MISSING_ACTIVITY_RE = re.compile(
 # Trigger words that usually describe the same purchase when they follow it.
 _SAME_ITEM_WORDS = ("外卖", "套餐", "餐费", "车费", "手机费", "会员费")
 _INCLUDED_PREFIX_RE = re.compile(r"(加|含|带|帶|配|包括|含有|附|送)\s*$|的\s*$")
+
+
+# Chinese-numeral quantities ("两杯", "三个") are quantities just like "3杯".
+CN_QUANTITY_RE = re.compile(
+    r"[零〇一二两兩三四五六七八九十]+\s*(杯|个|個|份|瓶|碗|件|张|張|本(?!月|周|週|人|次|年|学期)|袋|盒|斤|公斤|克|次|位|只|条|條|双|雙|台|部|节|颗|串|支|包(?!子|车|括)|箱|罐|桶)"
+)
 
 
 def _extra_item_label(clause):
@@ -1040,6 +1104,7 @@ def _extra_item_label(clause):
         scan = scan[:wm.start()] + " " * (wm.end() - wm.start()) + scan[wm.end():]
     scan = DAYS_AGO_RE.sub(_blank, scan)
     quantities = [(m.start(), m.end()) for m in QUANTITY_RE.finditer(scan)]
+    quantities += [(m.start(), m.end()) for m in CN_QUANTITY_RE.finditer(scan)]
     scan = QUANTITY_RE.sub(_blank, TIME_RE.sub(_blank, scan))
     numbers = list(NUMBER_RE.finditer(scan))
     if not numbers:
@@ -1083,7 +1148,16 @@ def _extra_item_label(clause):
             if MISSING_AMOUNT_SKIP_RE.search(body) or NO_SPEND_RE.search(body):
                 continue
             found.append(word)
-    return found[0] if found else None
+    if found:
+        return found[0]
+    # "午饭20 文具" / "午饭20和水果": an amount-less plain item after the only amount.
+    if len(numbers) == 1:
+        tail = scan[numbers[-1].end():]
+        if not MISSING_AMOUNT_SKIP_RE.search(tail) and not NO_SPEND_RE.search(tail):
+            m = _PLAIN_ITEM_TAIL_RE.search(tail)
+            if m and not _INCLUDED_PREFIX_RE.search(tail[:m.start(1)]):
+                return m.group(1)
+    return None
 
 
 # Shared costs: a group total plus the user's own share must not be summed.
@@ -1104,6 +1178,14 @@ GENERIC_SHOPPING_MESSAGE = (
 )
 
 
+_OWN_SHARE_AMOUNT_RE = re.compile(
+    r"(?:我付了|我出了|我支付了|我给了|我那份|我的那份|我分摊|我应付|我该付|我掏了)\s*(\d+(?:\.\d{1,2})?)"
+)
+SHARED_TOTAL_ALONE_MESSAGE = (
+    "「{clause}」是多人合计，不确定你自己付了多少，未记账。"
+    "请写明自己那份，例如「两人一共60，我付了30」；如果 60 全是你自己付的，请写成「我付了60」。"
+)
+
 # Amount-less clauses that still describe a transaction, e.g. "奶茶" in "午饭20，奶茶".
 MISSING_AMOUNT_VERB_RE = re.compile(
     r"(买|花了|花钱|支付|付了|消费|支出|充值|充了|交了|交费|吃了|喝了|点了|订了|购)"
@@ -1111,6 +1193,20 @@ MISSING_AMOUNT_VERB_RE = re.compile(
 MISSING_AMOUNT_SKIP_RE = re.compile(
     r"(谢谢|多谢|好的|好滴|记账|记一下|记一笔|帮我记|你好|在吗|哈哈|"
     r"花呗|好吃|吃饱|吃撑|买一送一|不需要|不用|不要|无需)"
+)
+
+
+# Common purchases outside the category keywords. Only an amount-less clause that
+# is essentially this item (optionally with 买 / 了 / 的) counts, so "水果店" or
+# "朋友请客" are not treated as missing items.
+PLAIN_ITEM_WORDS = ("文具", "水果", "衣服", "药", "藥", "伞", "傘", "笔", "本子", "笔记本", "充电器", "充电宝", "菜", "鞋子", "鞋", "裤子", "书包", "耳机", "牙膏", "洗发水", "纸巾", "袜子", "毛巾", "水杯", "杯子", "台灯", "电池", "口罩", "洗衣液", "苹果", "香蕉", "礼物", "鲜花", "眼镜", "钥匙", "数据线")
+_PLAIN_ITEM_ALT = "|".join(sorted(set(PLAIN_ITEM_WORDS), key=len, reverse=True))
+_PLAIN_ITEM_RE = re.compile(
+    r"^(?:我)?(?:去)?(?:买|買)(?:了|的)?(?:点|點|些|个|個)?(" + _PLAIN_ITEM_ALT + r")了?$"
+    r"|^(?:我)?(" + _PLAIN_ITEM_ALT + r")$"
+)
+_PLAIN_ITEM_TAIL_RE = re.compile(
+    r"(?:^[\s]*|[\s和跟与與+＋、]|还有|還有|以及)(?:买|買)?(?:了)?(" + _PLAIN_ITEM_ALT + r")\s*$"
 )
 
 
@@ -1132,6 +1228,9 @@ def _missing_amount_label(clause):
     ):
         label = re.sub(r"\s+", "", clause)
         return label[:12] or clause
+    plain = _PLAIN_ITEM_RE.match(re.sub(r"\s+", "", clause))
+    if plain:
+        return plain.group(1) or plain.group(2)
     return None
 
 
@@ -1204,6 +1303,13 @@ def parse_message(text, today=None):
                 INCOME_WORD_RE.search(clause) or REFUND_WORD_RE.search(clause)
             ):
                 raise ParseProblem(NOT_RECEIVED_MESSAGE.format(clause=original_clause))
+
+            if (
+                UNUSED_ALLOWANCE_RE.search(clause)
+                and INCOME_WORD_RE.search(clause)
+                and not ARRIVAL_RE.search(clause)
+            ):
+                raise ParseProblem(UNUSED_ALLOWANCE_MESSAGE.format(clause=original_clause))
 
             if NO_SPEND_RE.search(clause):
                 # “早饭没花钱但也买了奶茶15” contains another purchase.
@@ -1398,6 +1504,19 @@ def parse_message(text, today=None):
             shopping = [c for c in produced_now if GENERIC_SHOPPING_RE.search(c)]
             if shopping and len(produced_now) > 1:
                 result["problems"].append(GENERIC_SHOPPING_MESSAGE.format(clause=shopping[0]))
+
+    # v6: a shared total on its own ("两人一共花了60") may be the whole bill.
+    if entries and not result["problems"]:
+        produced_all = [c for c, n in clause_sources if n]
+        if len(produced_all) == 1:
+            only = produced_all[0]
+            if (
+                GROUP_TOTAL_RE.search(only)
+                and "AA" not in only.upper()
+                and not OWN_SHARE_RE.search(only)
+                and all(e["type"] == "支出" for e in entries)
+            ):
+                result["problems"].append(SHARED_TOTAL_ALONE_MESSAGE.format(clause=only))
 
     if entries and missing_amount and not result["problems"]:
         labels = "、".join(dict.fromkeys(missing_amount))

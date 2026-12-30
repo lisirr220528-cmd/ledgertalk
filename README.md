@@ -60,7 +60,7 @@ Parsing `买零食12.53晚饭18` on 2026-12-12 produces two structured entries:
 
 All amounts are in Chinese yuan (CNY). Entry types are `收入` (income), `支出` (expense), and `退款` (refund).
 
-To try LedgerTalk without installing anything, chat with the [agent on ASI:One](https://asi1.ai/ai/agent1qwajcr78sgr0fl4xfxz4hdkhvr5dy0pt5926xnvdwhg4j3gn5fxpw0zma83), or open [`demo.html`](demo.html) in a browser. The browser demo is a separate, simplified JavaScript parser with fewer keywords. It keeps entries only in the current page and does not calculate a daily allowance.
+To try LedgerTalk without installing anything, chat with the [agent on ASI:One](https://asi1.ai/ai/agent1qwajcr78sgr0fl4xfxz4hdkhvr5dy0pt5926xnvdwhg4j3gn5fxpw0zma83), or open [`demo.html`](demo.html) in a browser. Since v6 the browser demo embeds the same rule parser as the hosted agent, transpiled to JavaScript, so it gives the same replies, rejections and summaries. It keeps entries only in the current page.
 
 ## Features
 
@@ -81,7 +81,7 @@ flowchart TD
     User["Student"] -->|"Agent Chat Protocol"| Local["Local uAgent<br/>agent.py"]
     User -->|"Agent Chat Protocol"| Hosted["Agentverse hosted agent<br/>agentverse_paste.py<br/>inlined local parser"]
     Terminal["Terminal"] --> CLI["CLI<br/>bookkeeping.py"]
-    Browser["Browser"] --> Demo["Simplified browser demo<br/>demo.html"]
+    Browser["Browser"] --> Demo["Browser demo<br/>demo.html (same rule parser)"]
 
     Local --> Tools["Tool layer<br/>agent_tools.py"]
     Tools --> Core["Local parser and summaries<br/>bookkeeping.py"]
@@ -363,7 +363,7 @@ ledgertalk/
 ├── bookkeeping.py        # Parser, summaries, Markdown storage, and CLI
 ├── ledger_store.py       # SQLite storage for the local agent
 ├── nebius_llm.py         # Optional Nebius Token Factory parser
-├── demo.html             # Simplified standalone browser demo
+├── demo.html             # Standalone browser demo embedding the hosted rule parser
 ├── run_tests.py          # Local parser tests (20 cases)
 ├── test_agent_tools.py   # Tool layer smoke tests
 ├── test_chat_agents.py   # Offline tests for local and hosted chat agents (45 tests)
@@ -440,7 +440,7 @@ Items marked **Done** are implemented in this version, including changes after c
 - [x] **Done:** Discard LLM results when the local rules recognize no entries, so LLM-only entries are never recorded.
 - [x] **Done:** Discard extra or unmatched LLM entries and keep the types and amounts found by the local rules.
 - [ ] **Planned:** Return summary amounts as decimal strings or integer cents instead of floats.
-- [ ] **Planned:** Unify the local, hosted, and browser parsers, and fix duplicate entries in the browser demo.
+- [ ] **Planned:** Keep the browser demo in sync with the hosted parser (v6 embeds a generated copy) by regenerating it whenever the parser changes, and add a parity test for every parser change.
 - [ ] **Planned:** Add a dependency lock file and an optional pinned dependency list for LLM parsing.
 
 ## About Merry Shipmas
